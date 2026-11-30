@@ -1,150 +1,72 @@
 # Rancher Questions Generator
 
-A professional-grade web application for creating `questions.yaml` files for Helm charts with an intuitive drag-and-drop interface. Built specifically for Rancher environments and Helm chart authoring workflows.
+Build Rancher `questions.yaml` forms for Helm charts, and soon for SUSE AI Factory blueprints. Load a chart, pick
+the values to ask about, organise them into tabs, and preview the exact install form Rancher will show.
 
-## ✨ Features
+It runs as a **standalone app** (one container, on any cluster or a laptop). It will also be available as a
+**Rancher UI extension**, which is planned.
 
-- **🔍 Repository Management**: Browse and search Helm chart repositories
-- **📦 Chart Processing**: Extract and analyze values.yaml from Helm charts
-- **🛠️ Visual Form Builder**: Drag-and-drop interface for creating questions
-- **⚡ Quick Add Templates**: Pre-built question templates for common scenarios (Service, Storage, Ingress, Resources)
-- **👀 Live Preview**: Real-time preview of the generated form
-- **💾 Project Management**: Save and load your work
-- **🎯 Smart Defaults**: Automatically detect common patterns and suggest question types
-- **🔄 Values Explorer**: Tree and raw YAML view of chart values
-- **🌐 Repository Browsing**: Browse charts from popular repositories including Rancher Partner Charts
-- **🔐 Authentication Support**: Support for protected OCI registries like SUSE Application Collection
+## What it does
 
-## 🚀 Quick Start
+- **Loads charts from anywhere:** a `.tgz` URL (GitHub file links work), a Helm repository, an OCI registry such as
+  SUSE Application Collection, a Git repository (it finds every chart in the repo), or an uploaded archive.
+- **Starts you off well:** keeps the chart's existing `questions.yaml`, or suggests questions for common settings
+  (service, ingress, storage, resources, GPU), including inside umbrella charts. Comments in `values.yaml` become
+  descriptions, and `values.schema.json` sets types, enums and limits.
+- **Edits visually:** drag to reorder, group into tabs, set `show_if` conditions and subquestions, quick-add templates.
+- **Previews the real form:** the install form as Rancher renders it, with live `show_if` and the values the install
+  would set.
+- **Checks your work:** flags enum defaults that aren't options, `show_if` references to missing questions, and more.
+- **Keeps your work safe:** autosaves in the browser, saves and opens project files, undo and redo.
 
-### Prerequisites
-
-- Kubernetes cluster with kubectl access
-- Container runtime (for building images)
-
-### Deployment
-
-1. **Clone the repository**:
-```bash
-git clone https://github.com/wiredquill/rancher-questions-generator.git
-cd rancher-questions-generator
-```
-
-2. **Build and deploy**:
-```bash
-# Apply Kubernetes manifests
-kubectl apply -f k8s/
-```
-
-3. **Access the application**:
-The application will be available at the LoadBalancer IP (check with `kubectl get svc`).
-
-### Using Helm Chart (Recommended)
+## Install with Helm
 
 ```bash
-# Add the repository
-helm repo add rancher-questions-generator https://wiredquill.github.io/rancher-questions-generator
-
-# Install the chart
-helm install my-questions-generator rancher-questions-generator/rancher-questions-generator
+helm repo add questions https://wiredquill.github.io/rancher-questions-generator
+helm install qgen questions/rancher-questions-generator -n questions --create-namespace
 ```
 
-Input: The user provides a URL to a Helm chart .tgz file.
+The default `ClusterIP` service works through Rancher (**Service Discovery → Services → open the http port**). For
+direct access set `service.type=LoadBalancer`, or enable the Ingress with `ingress.enabled=true,ingress.host=…`.
 
-Processing:
+### Private registries (SUSE Application Collection)
 
-The backend downloads the specified Helm chart archive.
+Create a Secret with `username` and `password` keys in the release namespace, then restart the pod:
 
-It unpacks the .tgz file in a temporary, isolated directory.
+```bash
+kubectl -n questions create secret generic application-collection \
+  --from-literal=username=<user> --from-literal=password=<access-token>
+```
 
-It parses the values.yaml to identify all configurable parameters.
+Credentials stay on the server and are never sent to the browser. To offer your own repositories, set
+`repositories` and `credentials` in the chart values (see `values.yaml`).
 
-It looks for an existing questions.yaml. If one exists, it's parsed; if not, a default structure is created.
+## Run locally
 
-Form Emulation:
+```bash
+mise install        # Bun, Go and Node versions from mise.toml
+make install
+make dev-api        # terminal 1: API on 127.0.0.1:18080
+make dev-web        # terminal 2: UI on http://127.0.0.1:8765
+```
 
-The backend serves the parsed values.yaml data and the questions.yaml structure to the frontend.
+Or run the container: `make run`, then open <http://127.0.0.1:18080>.
 
-The frontend dynamically renders an interactive form based on this data.
+## How it's built
 
-Drag-and-Drop Interface:
+| Path | What it is |
+|---|---|
+| `packages/core` | Framework-free TypeScript: values parsing, question suggestions, validation, `show_if`, YAML output. |
+| `packages/ui` | Vue 3 components shared by the standalone app and the future Rancher extension. |
+| `web/` | The standalone app (Vite). |
+| `backend/` | Go server: fetches charts (HTTP, Helm repos, OCI, Git, uploads) and serves the built UI. Stateless. |
+| `charts/rancher-questions-generator` | Helm chart: one non-root, read-only Deployment and a Service, with an optional Ingress. |
+| `Containerfile` | SUSE BCI-based multi-stage build. |
 
-A two-panel UI will be presented.
+`make test` runs every test. Releases are tag-driven: pushing `vX.Y.Z` publishes the image to
+`ghcr.io/wiredquill/rancher-questions-generator` and the chart to GitHub Pages.
 
-Panel 1 (Values Explorer): Displays a tree-view of all keys from the values.yaml. Users can browse all available options.
+## Roadmap
 
-Panel 2 (Form Builder): Represents the questions.yaml. Users can drag keys from the Values Explorer into this panel to "expose" them as questions for the end-user.
-
-Default Questions: The Form Builder will be pre-populated with a set of default, essential questions:
-
-Application Name: variable: name
-
-Namespace: variable: namespace
-
-Storage Class: variable: persistence.storageClass (with logic to detect if persistence is used)
-
-Service Type: variable: service.type (presented as a dropdown with options like ClusterIP, NodePort, LoadBalancer)
-
-Configuration & Tweaking:
-
-Once a value is dragged into the Form Builder, the user can configure its properties as defined by the questions.yaml spec.
-
-Helper Text: An input field to add description text for each question.
-
-Labels & Grouping: Ability to set the label and group for organization.
-
-Type Casting: Define the input type (e.g., string, int, boolean, enum).
-
-Live Preview & Output:
-
-As the user makes changes in the Form Builder, the changes are reflected in real-time.
-
-A "Get questions.yaml" button will allow the user to copy or download the generated YAML file.
-
-3. Backend API Endpoints
-A RESTful API will facilitate communication between the frontend and backend.
-
-Method	Endpoint	Description
-POST	/api/chart	Accepts a JSON payload like { "url": "..." }. Downloads and processes the chart. Returns a session ID.
-GET	/api/chart/{session_id}	Retrieves the parsed values.yaml and questions.yaml for the given session.
-PUT	/api/chart/{session_id}	Updates the questions.yaml structure for the session based on user changes in the UI.
-GET	/api/chart/{session_id}/q	Returns the raw, generated questions.yaml file for the current state.
-
-Export to Sheets
-4. Technology Stack Suggestion
-This stack is chosen for its robustness, performance, and compatibility with a cloud-native environment.
-
-Frontend:
-
-Framework: React with TypeScript for type safety.
-
-UI Components: Material-UI (MUI) or Ant Design for pre-built components.
-
-Drag & Drop: react-dnd or dnd-kit.
-
-State Management: Zustand or Redux Toolkit.
-
-Backend:
-
-Language: Go is an excellent choice due to its performance, static typing, and strong support for concurrency, which is ideal for handling downloads and file processing. The standard library is well-suited for creating an HTTP server.
-
-Libraries:
-
-helm.sh/helm/v3/pkg/chart/loader for loading Helm charts.
-
-gopkg.in/yaml.v3 for parsing YAML files.
-
-Deployment:
-
-Containerization: Docker.
-
-Orchestration: Kubernetes.
-
-CI/CD: GitHub Actions or GitLab CI to build and push container images and deploy to the cluster.
-
-
-
-
-
-
-
+1. SUSE AI Factory blueprints: load a Blueprint, ask questions across its components, and generate an `AIWorkload`.
+2. Rancher UI extension using the same components, backed by Rancher's ClusterRepos.

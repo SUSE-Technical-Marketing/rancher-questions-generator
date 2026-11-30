@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - name: Web and core
+        run: |
+          bun install --frozen-lockfile
+          bun run test
+          bun run typecheck
+          bun run build
+      - name: Backend
+        working-directory: backend
+        run: |
+          cp -R ../web/dist/. internal/web/dist/
+          go vet ./...
+          go test ./...
+      - uses: azure/setup-helm@v4
+      - name: Chart
+        run: |
+          helm lint charts/rancher-questions-generator
+          # The longest allowed release name must still give valid resource names.
+          name=$(printf 'r%.0s' $(seq 1 53))
+          helm template "$name" charts/rancher-questions-generator \
+            | awk '/^  name: /{ if (length($2) > 63) { print "too long: " $2; bad=1 } } END { exit bad }'
+
+  image:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Containerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

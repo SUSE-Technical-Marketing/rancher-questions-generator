@@ -50,21 +50,6 @@ app.kubernetes.io/name: {{ include "rancher-questions-generator.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
-{{/*
-Backend selector labels
-*/}}
-{{- define "rancher-questions-generator.backend.selectorLabels" -}}
-{{ include "rancher-questions-generator.selectorLabels" . }}
-app.kubernetes.io/component: backend
-{{- end }}
-
-{{/*
-Frontend selector labels
-*/}}
-{{- define "rancher-questions-generator.frontend.selectorLabels" -}}
-{{ include "rancher-questions-generator.selectorLabels" . }}
-app.kubernetes.io/component: frontend
-{{- end }}
 
 {{/*
 Create the name of the service account to use
@@ -75,4 +60,13 @@ Create the name of the service account to use
 {{- else }}
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
+{{- end }}
+{{/*
+Container image. Honours Rancher's global.cattle.systemDefaultRegistry for air-gapped installs.
+*/}}
+{{- define "rancher-questions-generator.image" -}}
+{{- $registry := .Values.image.registry -}}
+{{- with .Values.global.cattle.systemDefaultRegistry }}{{ $registry = . }}{{ end -}}
+{{- $tag := .Values.image.tag | default .Chart.AppVersion -}}
+{{- if $registry }}{{ printf "%s/%s:%s" $registry .Values.image.repository $tag }}{{ else }}{{ printf "%s:%s" .Values.image.repository $tag }}{{ end -}}
 {{- end }}
