@@ -1,0 +1,21 @@
+{{- if .Values.repositories }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "rancher-questions-generator.fullname" . }}
+  labels:
+    {{- include "rancher-questions-generator.labels" . | nindent 4 }}
+data:
+  repositories.yaml: |
+    repositories:
+      {{- range .Values.repositories }}
+      - name: {{ .name | quote }}
+        url: {{ .url | quote }}
+        {{- with .description }}
+        description: {{ . | quote }}
+        {{- end }}
+        {{- with .credentials }}
+        credentialsSecret: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+{{- end }}

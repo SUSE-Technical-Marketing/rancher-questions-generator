@@ -1,105 +1,66 @@
 questions:
-  # Basic Configuration
-  - variable: global.imagePullSecrets
-    label: "Image Pull Secrets"
-    description: "List of image pull secrets for private registries"
-    type: string
-    group: "Container Images"
-    
-  # Load Balancer Configuration
-  - variable: loadBalancer.enabled
-    label: "Enable Load Balancer"
-    description: "Create a LoadBalancer service for external access"
-    type: boolean
-    default: true
-    group: "Networking"
-    
-  - variable: loadBalancer.service.type
-    label: "Load Balancer Service Type"
-    description: "Type of service to create"
+  - variable: service.type
+    label: Service Type
+    description: ClusterIP works through Rancher's service proxy and with an Ingress. Use LoadBalancer or NodePort for direct access.
     type: enum
-    default: "LoadBalancer"
+    default: ClusterIP
+    group: Access
     options:
-      - "LoadBalancer"
-      - "NodePort"
-      - "ClusterIP"
-    group: "Networking"
-    show_if: "loadBalancer.enabled=true"
-    
-  - variable: loadBalancer.service.port
-    label: "Load Balancer Port"
-    description: "Port for the load balancer service"
+      - ClusterIP
+      - NodePort
+      - LoadBalancer
+  - variable: service.nodePort
+    label: Node Port
+    description: Optional fixed node port (30000-32767).
     type: int
-    default: 80
-    min: 1
-    max: 65535
-    group: "Networking"
-    show_if: "loadBalancer.enabled=true"
-
-  # Ingress Configuration
+    group: Access
+    min: 30000
+    max: 32767
+    show_if: service.type=NodePort
+  - variable: service.loadBalancerIP
+    label: Load Balancer IP
+    description: Optional fixed IP, if your load balancer supports it.
+    type: string
+    group: Access
+    show_if: service.type=LoadBalancer
   - variable: ingress.enabled
-    label: "Enable Ingress"
-    description: "Create an Ingress resource for domain-based access"
+    label: Enable Ingress
     type: boolean
     default: false
-    group: "Networking"
-    
-  - variable: ingress.className
-    label: "Ingress Class Name"
-    description: "Ingress class to use (nginx, traefik, etc.)"
+    group: Access
+    show_subquestion_if: true
+    subquestions:
+      - variable: ingress.host
+        label: Hostname
+        type: hostname
+        required: true
+      - variable: ingress.className
+        label: Ingress Class
+        description: Leave empty for the cluster default.
+        type: string
+      - variable: ingress.tls.enabled
+        label: Enable TLS
+        type: boolean
+        default: false
+      - variable: ingress.tls.secretName
+        label: TLS Secret
+        description: Existing TLS Secret. Defaults to <release>-tls.
+        type: string
+  - variable: credentials.application-collection.existingSecret
+    label: Application Collection Secret
+    description: Secret with "username" and "password" keys for SUSE Application Collection. It may be created after install.
     type: string
-    default: ""
-    group: "Networking"
-    show_if: "ingress.enabled=true"
-    
-  - variable: ingress.hosts[0].host
-    label: "Hostname"
-    description: "Hostname for the ingress (e.g., questions.example.com)"
+    default: application-collection
+    group: Repositories
+  - variable: config.allowedHosts[0]
+    label: Restrict Downloads to Host
+    description: Optional. When set, the server only fetches charts from this host and its subdomains.
     type: hostname
-    default: "rancher-questions-generator.local"
-    group: "Networking"
-    show_if: "ingress.enabled=true"
-    
-  - variable: ingress.tls[0].secretName
-    label: "TLS Secret Name"
-    description: "Name of the TLS secret for HTTPS"
-    type: string
-    group: "Networking"
-    show_if: "ingress.enabled=true"
-
-
-  # Storage Configuration
-  - variable: persistence.enabled
-    label: "Enable Persistent Storage"
-    description: "Enable persistent storage for data retention"
-    type: boolean
-    default: false
-    group: "Storage"
-    
-  - variable: persistence.storageClass
-    label: "Storage Class"
-    description: "Storage class for persistent volumes"
-    type: storageclass
-    group: "Storage"
-    show_if: "persistence.enabled=true"
-    
-  - variable: persistence.size
-    label: "Storage Size"
-    description: "Size of the persistent volume"
-    type: string
-    default: "1Gi"
-    group: "Storage"
-    show_if: "persistence.enabled=true"
-    
-  - variable: persistence.accessMode
-    label: "Access Mode"
-    description: "Access mode for the persistent volume"
-    type: enum
-    default: "ReadWriteOnce"
-    options:
-      - "ReadWriteOnce"
-      - "ReadWriteMany"
-      - "ReadOnlyMany"
-    group: "Storage"
-    show_if: "persistence.enabled=true"
-
+    group: Repositories
+  - variable: config.maxDownloadMB
+    label: Maximum Chart Size (MB)
+    type: int
+    default: 50
+    min: 1
+    max: 500
+    group: Repositories

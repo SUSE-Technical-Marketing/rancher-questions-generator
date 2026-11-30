@@ -1,20 +1,17 @@
 apiVersion: v2
 name: rancher-questions-generator
-description: A professional-grade web application for creating questions.yaml files for Helm charts with an intuitive drag-and-drop interface, comprehensive Kubernetes deployment patterns, and advanced template support
+description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory blueprints
 type: application
-version: 1.9.1
-appVersion: "1.9.1"
+version: 2.0.0
+appVersion: "2.0.0"
 home: https://github.com/wiredquill/rancher-questions-generator
 sources:
   - https://github.com/wiredquill/rancher-questions-generator
-maintainers:
-  - name: Claude Code
-    email: noreply@anthropic.com
 keywords:
   - rancher
   - helm
   - questions
-  - charts
-  - kubernetes
-  - form-builder
-  - ui
+  - ai-factory
+annotations:
+  catalog.cattle.io/display-name: Questions Generator
+  catalog.cattle.io/os: linux

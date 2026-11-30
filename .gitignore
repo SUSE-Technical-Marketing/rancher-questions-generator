@@ -1,39 +1,9 @@
-# Go
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-*.test
-*.out
-go.work
-vendor/
-
-# Temporary files
-*.tmp
-*.swp
-*.swo
-*~
-
-# IDE files
-.vscode/
-.idea/
-*.iml
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Logs
+node_modules/
+dist/
+!backend/internal/web/dist/
+backend/internal/web/dist/*
+!backend/internal/web/dist/.gitkeep
+coverage/
 *.log
-
-# Local environment files
-.env
-.env.local
-
-# Kubernetes temp files
-/tmp/
-*.tgz
-
-# Helm temp directories
-/tmp/helm-home/
+.DS_Store
+/rqg

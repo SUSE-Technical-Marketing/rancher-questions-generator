@@ -1,0 +1,123 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rancher-questions-generator.fullname" . }}
+  labels:
+    {{- include "rancher-questions-generator.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "rancher-questions-generator.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/repositories: {{ toJson .Values.repositories | sha256sum | trunc 16 }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "rancher-questions-generator.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "rancher-questions-generator.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: {{ include "rancher-questions-generator.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: RQG_ADDR
+              value: ":8080"
+            - name: RQG_CREDENTIALS_DIR
+              value: /etc/rqg/credentials
+            - name: RQG_MAX_DOWNLOAD_MB
+              value: {{ .Values.config.maxDownloadMB | quote }}
+            {{- with .Values.config.allowedHosts }}
+            - name: RQG_ALLOWED_HOSTS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- if .Values.repositories }}
+            - name: RQG_REPOSITORIES_FILE
+              value: /etc/rqg/repositories.yaml
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.repositories }}
+            - name: repositories
+              mountPath: /etc/rqg/repositories.yaml
+              subPath: repositories.yaml
+              readOnly: true
+            {{- end }}
+            {{- range $name, $c := .Values.credentials }}
+            - name: cred-{{ $name }}
+              mountPath: /etc/rqg/credentials/{{ $name }}
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.config.tmpSize }}
+        {{- if .Values.repositories }}
+        - name: repositories
+          configMap:
+            name: {{ include "rancher-questions-generator.fullname" . }}
+        {{- end }}
+        {{- range $name, $c := .Values.credentials }}
+        - name: cred-{{ $name }}
+          secret:
+            secretName: {{ $c.existingSecret | default $name }}
+            optional: true
+            items:
+              - key: {{ $c.usernameKey | default "username" }}
+                path: username
+              - key: {{ $c.passwordKey | default "password" }}
+                path: password
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

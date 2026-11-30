@@ -1,0 +1,18 @@
+Rancher Questions Generator {{ .Chart.AppVersion }} is installed.
+
+{{- if .Values.ingress.enabled }}
+Open: http{{ if .Values.ingress.tls.enabled }}s{{ end }}://{{ .Values.ingress.host }}{{ .Values.ingress.path }}
+{{- else if eq .Values.service.type "LoadBalancer" }}
+Open: http://<external-ip>:{{ .Values.service.port }}  (kubectl -n {{ .Release.Namespace }} get svc {{ include "rancher-questions-generator.fullname" . }})
+{{- else if eq .Values.service.type "NodePort" }}
+Open: http://<node-ip>:<node-port>  (kubectl -n {{ .Release.Namespace }} get svc {{ include "rancher-questions-generator.fullname" . }})
+{{- else }}
+In Rancher: Service Discovery > Services > {{ include "rancher-questions-generator.fullname" . }} > open the http port.
+Or: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "rancher-questions-generator.fullname" . }} 8080:{{ .Values.service.port }} and open http://localhost:8080
+{{- end }}
+
+Private registries (for example SUSE Application Collection) need a Secret with
+"username" and "password" keys:
+  kubectl -n {{ .Release.Namespace }} create secret generic application-collection \
+    --from-literal=username=<user> --from-literal=password=<token>
+then restart the pod.
