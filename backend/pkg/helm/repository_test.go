@@ -1,9 +1,9 @@
 package helm
 
 import (
+	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"rancher-questions-generator/internal/models"
 )

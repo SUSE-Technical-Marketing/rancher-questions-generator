@@ -529,7 +529,7 @@
         // Repository management
         async function loadRepositories() {
             try {
-                const response = await fetch('/api/repositories');
+                const response = await fetch('api/repositories');
                 const data = await response.json();
                 repositories = data.repositories || [];
                 
@@ -623,7 +623,7 @@
             if (auth) payload.auth = auth;
 
             try {
-                const response = await fetch('/api/repositories', {
+                const response = await fetch('api/repositories', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
@@ -654,7 +654,7 @@
             if (!confirm(`Remove repository '${name}'?`)) return;
 
             try {
-                const response = await fetch(`/api/repositories/${name}`, {
+                const response = await fetch(`api/repositories/${name}`, {
                     method: 'DELETE'
                 });
 
@@ -703,7 +703,7 @@
             };
             
             try {
-                const response = await fetch('/api/repositories', {
+                const response = await fetch('api/repositories', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
@@ -731,7 +731,7 @@
                 if (query) params.append('query', query);
                 if (repository) params.append('repository', repository);
 
-                const response = await fetch(`/api/charts/search?${params}`);
+                const response = await fetch(`api/charts/search?${params}`);
                 const data = await response.json();
 
                 displayCharts(data.charts || [], 'chartsList');
@@ -816,7 +816,7 @@
             showMessage('chartsList', 'loading', 'Processing chart...');
 
             try {
-                const response = await fetch('/api/charts/process', {
+                const response = await fetch('api/charts/process', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(selectedChart)
@@ -874,7 +874,7 @@
             container.innerHTML = '<div class="message loading">Loading charts...</div>';
             
             try {
-                const response = await fetch(`/api/repositories/${repoName}/charts`);
+                const response = await fetch(`api/repositories/${repoName}/charts`);
                 const data = await response.json();
                 
                 displayCharts(data.charts || [], 'browseChartList');
@@ -891,7 +891,7 @@
             showMessage('urlStatus', 'loading', 'Processing chart...');
 
             try {
-                const response = await fetch('/api/chart', {
+                const response = await fetch('api/chart', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ url })
@@ -1464,7 +1464,7 @@
         // Storage classes
         async function loadStorageClasses() {
             try {
-                const response = await fetch('/api/storage-classes');
+                const response = await fetch('api/storage-classes');
                 const data = await response.json();
                 storageClasses = data.storage_classes || [];
             } catch (error) {
@@ -1478,7 +1478,7 @@
             if (!chartData) return;
             
             try {
-                await fetch(`/api/chart/${chartData.session_id}`, {
+                await fetch(`api/chart/${chartData.session_id}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(chartData.questions)
@@ -1493,7 +1493,7 @@
             if (!chartData) return;
             
             try {
-                const response = await fetch(`/api/chart/${chartData.session_id}/q`);
+                const response = await fetch(`api/chart/${chartData.session_id}/q`);
                 const yaml = await response.text();
                 
                 const blob = new Blob([yaml], { type: 'application/x-yaml' });
