@@ -69,7 +69,7 @@
             statusEl.innerHTML = '<div class="loading">Processing chart...</div>';
 
             try {
-                const response = await fetch('/api/chart', {
+                const response = await fetch('api/chart', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ url })
@@ -183,7 +183,7 @@
 
         async function updateBackend() {
             try {
-                await fetch(`/api/chart/${chartData.session_id}`, {
+                await fetch(`api/chart/${chartData.session_id}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(chartData.questions)
@@ -197,7 +197,7 @@
             if (!chartData) return;
             
             try {
-                const response = await fetch(`/api/chart/${chartData.session_id}/q`);
+                const response = await fetch(`api/chart/${chartData.session_id}/q`);
                 const yaml = await response.text();
                 
                 const blob = new Blob([yaml], { type: 'application/x-yaml' });

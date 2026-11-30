@@ -59,11 +59,17 @@ func (p *Processor) downloadAndExtract(chartURL string) (string, error) {
 		return p.downloadFromOCI(chartURL)
 	}
 	
+	chartURL = normalizeChartURL(chartURL)
+
 	resp, err := http.Get(chartURL)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
+
+	if strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
+		return "", fmt.Errorf("URL returned an HTML page, not a chart archive (.tgz); use a direct link to the file")
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("failed to download chart: %s", resp.Status)
@@ -484,4 +490,14 @@ func (p *Processor) hasNestedKey(data map[string]interface{}, keys ...string) bo
 		}
 	}
 	return true
+}
+// normalizeChartURL rewrites GitHub "blob" page links to their raw download form.
+func normalizeChartURL(u string) string {
+	const prefix = "https://github.com/"
+	if strings.HasPrefix(u, prefix) {
+		if parts := strings.SplitN(strings.TrimPrefix(u, prefix), "/", 5); len(parts) == 5 && parts[2] == "blob" {
+			return prefix + parts[0] + "/" + parts[1] + "/raw/" + parts[3] + "/" + parts[4]
+		}
+	}
+	return u
 }
