@@ -1,0 +1,176 @@
+/*
+ * Design tokens for the shared components. The standalone app sets SUSE brand
+ * values; the Rancher extension maps these to Rancher's own theme variables.
+ */
+:root {
+  --rqg-font: 'SUSE', system-ui, sans-serif;
+  --rqg-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --rqg-bg: #efefef; /* Fog */
+  --rqg-surface: #ffffff;
+  --rqg-surface-2: #f7f7f7;
+  --rqg-border: #dcdbdc; /* fog-7 */
+  --rqg-text: #0c322c; /* Pine */
+  --rqg-muted: #525252; /* fog-3 */
+  --rqg-primary: #0c322c; /* Pine buttons with white text */
+  --rqg-primary-text: #ffffff;
+  --rqg-accent: #30ba78; /* Jungle: icons, focus rings, markers only */
+  --rqg-selected: #eafaf4; /* jungle-8 */
+  --rqg-link: #2453ff; /* Waterhole */
+  --rqg-error: #bd3314; /* persimmon-3 */
+  --rqg-error-bg: #ffefe9; /* persimmon-8 */
+  --rqg-warning: #8e2810; /* persimmon-2 on persimmon-8 for AA */
+  --rqg-warning-bg: #fff6f1;
+  --rqg-radius: 6px;
+  --rqg-shadow: 0 1px 2px rgb(12 50 44 / 8%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --rqg-bg: #0a2420;
+    --rqg-surface: #0c322c; /* Pine */
+    --rqg-surface-2: #10403a;
+    --rqg-border: #1f5a52;
+    --rqg-text: #efefef; /* Fog */
+    --rqg-muted: #bababa;
+    --rqg-primary: #30ba78; /* Jungle with Pine text */
+    --rqg-primary-text: #0c322c;
+    --rqg-accent: #90ebcd; /* Mint */
+    --rqg-selected: #01564a;
+    --rqg-link: #90ebcd;
+    --rqg-error: #ffb184;
+    --rqg-error-bg: #47190d;
+    --rqg-warning: #ffd3bd;
+    --rqg-warning-bg: #3a1a0e;
+    --rqg-shadow: none;
+  }
+}
+
+:root[data-theme='dark'] {
+  --rqg-bg: #0a2420;
+  --rqg-surface: #0c322c;
+  --rqg-surface-2: #10403a;
+  --rqg-border: #1f5a52;
+  --rqg-text: #efefef;
+  --rqg-muted: #bababa;
+  --rqg-primary: #30ba78;
+  --rqg-primary-text: #0c322c;
+  --rqg-accent: #90ebcd;
+  --rqg-selected: #01564a;
+  --rqg-link: #90ebcd;
+  --rqg-error: #ffb184;
+  --rqg-error-bg: #47190d;
+  --rqg-warning: #ffd3bd;
+  --rqg-warning-bg: #3a1a0e;
+  --rqg-shadow: none;
+}
+
+.rqg {
+  font-family: var(--rqg-font);
+  color: var(--rqg-text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.rqg *,
+.rqg *::before,
+.rqg *::after {
+  box-sizing: border-box;
+}
+.rqg button,
+.rqg input,
+.rqg select,
+.rqg textarea {
+  font: inherit;
+  color: inherit;
+}
+.rqg input,
+.rqg select,
+.rqg textarea {
+  background: var(--rqg-surface);
+  border: 1px solid var(--rqg-border);
+  border-radius: var(--rqg-radius);
+  padding: 6px 8px;
+  width: 100%;
+  min-width: 0;
+}
+.rqg input[type='checkbox'] {
+  width: auto;
+  accent-color: var(--rqg-accent);
+}
+.rqg :focus-visible {
+  outline: 2px solid var(--rqg-accent);
+  outline-offset: 1px;
+}
+.rqg .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--rqg-border);
+  background: var(--rqg-surface);
+  border-radius: var(--rqg-radius);
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rqg .btn:hover {
+  border-color: var(--rqg-accent);
+}
+.rqg .btn.primary {
+  background: var(--rqg-primary);
+  color: var(--rqg-primary-text);
+  border-color: var(--rqg-primary);
+}
+.rqg .btn.small {
+  padding: 2px 8px;
+  font-size: 13px;
+}
+.rqg .btn.icon {
+  padding: 2px 6px;
+  border-color: transparent;
+  background: transparent;
+}
+.rqg .btn.icon:hover {
+  border-color: var(--rqg-border);
+}
+.rqg .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rqg .muted {
+  color: var(--rqg-muted);
+}
+.rqg .mono {
+  font-family: var(--rqg-mono);
+  font-size: 12.5px;
+}
+.rqg .field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.rqg .field > span {
+  font-weight: 600;
+  font-size: 13px;
+}
+.rqg .badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 12px;
+  background: var(--rqg-surface-2);
+  border: 1px solid var(--rqg-border);
+  white-space: nowrap;
+}
+.rqg .error-box {
+  background: var(--rqg-error-bg);
+  color: var(--rqg-error);
+  border-radius: var(--rqg-radius);
+  padding: 8px 12px;
+}
+.rqg .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
