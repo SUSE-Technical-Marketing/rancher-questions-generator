@@ -1,0 +1,166 @@
+// @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  answersToValues,
+  applyTemplate,
+  evalShowIf,
+  humanize,
+  initialAnswers,
+  mergeQuestions,
+  parseProject,
+  parseQuestionsYaml,
+  parseValues,
+  questionFor,
+  serializeProject,
+  newProject,
+  setPath,
+  suggestQuestions,
+  TEMPLATES,
+  toQuestionsYaml,
+  validateQuestions,
+  type Question,
+} from './index';
+
+const fx = (n: string) => readFileSync(new URL(`./__fixtures__/${n}`, import.meta.url), 'utf8');
+
+describe('values', () => {
+  it('keeps comments as descriptions, including the first key of a nested map', () => {
+    const v = parseValues(`# Number of pods\nreplicaCount: 2\nservice:\n  # How the app is exposed\n  type: ClusterIP\n  port: 80 # http port\n`);
+    expect(v.byPath.get('replicaCount')?.comment).toBe('Number of pods');
+    expect(v.byPath.get('service.type')?.comment).toBe('How the app is exposed');
+    expect(v.byPath.get('service.port')?.comment).toBe('http port');
+    expect(v.data).toEqual({ replicaCount: 2, service: { type: 'ClusterIP', port: 80 } });
+  });
+
+  it('strips helm-docs and bitnami comment markers', () => {
+    const v = parseValues(`# -- Image tag\ntag: x\n## @param size Volume size\nsize: 1Gi\n`);
+    expect(v.byPath.get('tag')?.comment).toBe('Image tag');
+    expect(v.byPath.get('size')?.comment).toBe('Volume size');
+  });
+
+  it('sets array paths', () => {
+    expect(setPath({}, 'ingress.hosts[0].host', 'a.example.com')).toEqual({ ingress: { hosts: [{ host: 'a.example.com' }] } });
+  });
+});
+
+describe('inference', () => {
+  const v = parseValues(`db:\n  password: ""\n  existingSecret: ""\npersistence:\n  storageClass: ""\nservice:\n  type: NodePort\nimage:\n  pullPolicy: Always\nratio: 0.5\n`);
+  it.each([
+    ['db.password', 'password'],
+    ['db.existingSecret', 'secret'],
+    ['persistence.storageClass', 'storageclass'],
+    ['service.type', 'enum'],
+    ['ratio', 'float'],
+  ])('%s → %s', (path, type) => expect(questionFor(v, path).type).toBe(type));
+
+  it('uses values.schema.json types, enums and required', () => {
+    const s = parseValues('mode: a\ncount: 1\n');
+    const schema = { properties: { mode: { type: 'string', enum: ['a', 'b'], description: 'The mode' }, count: { type: 'integer', minimum: 1 } }, required: ['mode'] };
+    const q = questionFor(s, 'mode', schema);
+    expect(q).toMatchObject({ type: 'enum', options: ['a', 'b'], description: 'The mode', required: true });
+    expect(questionFor(s, 'count', schema)).toMatchObject({ type: 'int', min: 1 });
+  });
+
+  it('humanizes labels', () => {
+    expect(humanize('ollama.gpu.enabled')).toBe('Enabled');
+    expect(humanize('persistentVolume.storageClassName')).toBe('Storage Class Name');
+    expect(humanize('apiURL')).toBe('API URL');
+  });
+});
+
+describe('suggestions on the real ollama-suse chart', () => {
+  const values = parseValues(fx('ollama-values.yaml'));
+  const qs = suggestQuestions(values);
+  const vars = qs.map((q) => q.variable);
+
+  it('finds umbrella-chart paths and nests toggles', () => {
+    expect(vars).toContain('ollama.service.type');
+    const pv = qs.find((q) => q.variable === 'ollama.persistentVolume.enabled');
+    expect(pv?.subquestions?.map((s) => s.variable)).toEqual(['ollama.persistentVolume.size', 'ollama.persistentVolume.storageClass']);
+    expect(pv?.subquestions?.[1].type).toBe('storageclass');
+    expect(pv?.show_subquestion_if).toBe(true);
+  });
+
+  it('merges without duplicating existing questions', () => {
+    const existing = parseQuestionsYaml(fx('ollama-questions.yaml')).questions;
+    const merged = mergeQuestions(existing, qs);
+    const count = (v: string) => merged.filter((q) => q.variable === v).length;
+    expect(count('ollama.service.type')).toBe(existing.filter((q) => q.variable === 'ollama.service.type').length);
+  });
+
+  it('round-trips the chart questions.yaml', () => {
+    const doc = parseQuestionsYaml(fx('ollama-questions.yaml'));
+    expect(doc.questions.length).toBeGreaterThan(20);
+    const again = parseQuestionsYaml(toQuestionsYaml(doc));
+    expect(again).toEqual(doc);
+  });
+
+  it('validates the real questions without errors', () => {
+    const doc = parseQuestionsYaml(fx('ollama-questions.yaml'));
+    const errors = validateQuestions(doc.questions, values.data).filter((i) => i.level === 'error');
+    expect(errors).toEqual([]);
+  });
+});
+
+describe('show_if and answers', () => {
+  const qs: Question[] = [
+    { variable: 'ingress.enabled', type: 'boolean', default: false, show_subquestion_if: true, subquestions: [{ variable: 'ingress.host', type: 'hostname' }] },
+    { variable: 'service.type', type: 'enum', options: ['ClusterIP', 'NodePort'] },
+    { variable: 'service.nodePort', type: 'int', show_if: 'service.type=NodePort' },
+  ];
+  it('evaluates && and || with Rancher precedence', () => {
+    expect(evalShowIf('a=1&&b=2||c=3', { a: 1, b: 9, c: 3 })).toBe(true);
+    expect(evalShowIf('a=1&&b=2||c=3', { a: 1, b: 9, c: 4 })).toBe(false);
+    expect(evalShowIf('a!=x', { a: 'y' })).toBe(true);
+    expect(evalShowIf('enabled=true', { enabled: true })).toBe(true);
+  });
+  it('produces only changed, visible values', () => {
+    const chart = { ingress: { enabled: false, host: '' }, service: { type: 'ClusterIP', nodePort: 30000 } };
+    const a = initialAnswers(qs, chart);
+    expect(answersToValues(qs, a, chart)).toEqual({});
+    a['ingress.host'] = 'x.example.com';
+    a['service.nodePort'] = '31000';
+    expect(answersToValues(qs, a, chart)).toEqual({});
+    a['ingress.enabled'] = true;
+    a['service.type'] = 'NodePort';
+    expect(answersToValues(qs, a, chart)).toEqual({ ingress: { enabled: true, host: 'x.example.com' }, service: { type: 'NodePort', nodePort: 31000 } });
+  });
+});
+
+describe('validation', () => {
+  it('reports real problems', () => {
+    const issues = validateQuestions(
+      [
+        { variable: 'a', type: 'enum', default: 'z', options: ['x'], label: 'A' },
+        { variable: 'b', type: 'string', label: 'B', show_if: 'nope=1' },
+        { variable: '', type: 'string' },
+        { variable: 'c', type: 'int', label: 'C', min: 5, max: 1 },
+      ],
+      { a: 'x', b: '', c: 1 },
+    );
+    const msgs = issues.map((i) => `${i.level}:${i.message}`);
+    expect(msgs).toContain('error:a default "z" is not one of its options');
+    expect(msgs).toContain('warning:b show_if refers to nope, which is not a question');
+    expect(msgs).toContain('error:A question has no variable');
+    expect(msgs).toContain('error:c min is greater than max');
+  });
+});
+
+describe('templates', () => {
+  it('binds to umbrella-chart paths', () => {
+    const values = parseValues(fx('ollama-values.yaml'));
+    const [q] = applyTemplate(TEMPLATES.find((t) => t.id === 'ingress')!, values);
+    expect(q.variable).toBe('ollama.ingress.enabled');
+    expect(q.subquestions?.[0].variable).toBe('ollama.ingress.className');
+  });
+});
+
+describe('project files', () => {
+  it('round-trips and rejects other JSON', () => {
+    const p = newProject('demo');
+    expect(parseProject(serializeProject(p)).name).toBe('demo');
+    expect(() => parseProject('{"a":1}')).toThrow(/not a Questions Generator project/);
+    expect(() => parseProject('nope')).toThrow(/not valid JSON/);
+  });
+});
