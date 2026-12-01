@@ -41,6 +41,9 @@ jobs:
           name=$(printf 'r%.0s' $(seq 1 53))
           helm template "$name" charts/rancher-questions-generator \
             | awk '/^  name: /{ if (length($2) > 63) { print "too long: " $2; bad=1 } } END { exit bad }'
+          # Rancher Prime injects registry.rancher.com; the image must still come from image.registry.
+          helm template q charts/rancher-questions-generator --set global.cattle.systemDefaultRegistry=registry.rancher.com \
+            | grep -q 'image: "ghcr.io/'
 
   image:
     runs-on: ubuntu-latest
