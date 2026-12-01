@@ -33,7 +33,7 @@ describe('values', () => {
     expect(v.data).toEqual({ replicaCount: 2, service: { type: 'ClusterIP', port: 80 } });
   });
 
-  it('strips helm-docs and bitnami comment markers', () => {
+  it('strips helm-docs and readme-generator comment markers', () => {
     const v = parseValues(`# -- Image tag\ntag: x\n## @param size Volume size\nsize: 1Gi\n`);
     expect(v.byPath.get('tag')?.comment).toBe('Image tag');
     expect(v.byPath.get('size')?.comment).toBe('Volume size');

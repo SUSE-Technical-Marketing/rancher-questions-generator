@@ -44,7 +44,7 @@ ingress:
     secretName: ""
 
 # Chart repositories offered in the UI. Leave empty to use the built-in list
-# (SUSE Application Collection, Rancher charts, Rancher partner charts, Bitnami).
+# (SUSE Application Collection, Rancher charts, Rancher partner charts).
 # Users can always browse any public Helm repository URL in the UI.
 repositories: []
 #  - name: application-collection

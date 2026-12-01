@@ -29,7 +29,7 @@ function kindOf(v: unknown): ValueKind {
   return 'string';
 }
 
-/** Helm-chart comment conventions: strip "#", "--" (helm-docs) and "@param x" (bitnami) prefixes. */
+/** Helm-chart comment conventions: strip "#", "--" (helm-docs) and "@param x" (readme-generator) prefixes. */
 export function cleanComment(raw: string | null | undefined): string | undefined {
   if (!raw) return undefined;
   const lines = raw
