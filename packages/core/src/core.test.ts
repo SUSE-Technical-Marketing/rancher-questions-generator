@@ -33,7 +33,7 @@ describe('values', () => {
     expect(v.data).toEqual({ replicaCount: 2, service: { type: 'ClusterIP', port: 80 } });
   });
 
-  it('strips helm-docs and bitnami comment markers', () => {
+  it('strips helm-docs and readme-generator comment markers', () => {
     const v = parseValues(`# -- Image tag\ntag: x\n## @param size Volume size\nsize: 1Gi\n`);
     expect(v.byPath.get('tag')?.comment).toBe('Image tag');
     expect(v.byPath.get('size')?.comment).toBe('Volume size');
@@ -100,6 +100,17 @@ describe('suggestions on the real ollama-suse chart', () => {
     const doc = parseQuestionsYaml(fx('ollama-questions.yaml'));
     const errors = validateQuestions(doc.questions, values.data).filter((i) => i.level === 'error');
     expect(errors).toEqual([]);
+  });
+});
+
+describe('suggestions pick the outermost match', () => {
+  it('ignores nested copies such as metrics.image.tag', () => {
+    const v = parseValues('image:\n  tag: "1"\nmetrics:\n  image:\n    tag: "2"\n  service:\n    port: 9113\nservice:\n  type: ClusterIP\n  ports:\n    http: 80\n');
+    const vars = suggestQuestions(v).map((q) => `${q.group}:${q.variable}`);
+    expect(vars).toContain('Image:image.tag');
+    expect(vars).not.toContain('Image:metrics.image.tag');
+    expect(vars).toContain('Networking:service.ports.http');
+    expect(vars).not.toContain('Networking:metrics.service.port');
   });
 });
 

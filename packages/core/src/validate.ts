@@ -3,7 +3,8 @@ import { allVariables } from './suggest';
 import type { Issue, Question } from './types';
 import { hasPath } from './values';
 
-const strip = ({ group: _g, subquestions: _s, ...rest }: Question) => rest;
+// A top-page copy of a subquestion carries a show_if its original does not need.
+const strip = ({ group: _g, subquestions: _s, show_if: _i, ...rest }: Question) => rest;
 
 /** Check a question list against the chart values and Rancher's rules. */
 export function validateQuestions(questions: Question[], values: Record<string, unknown>): Issue[] {

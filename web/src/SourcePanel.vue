@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import type { ChartRef, ChartSummary, GitChart, LoadedChart, RepositoryInfo } from '@rqg/core';
+import { chartFromFolder, listFolderCharts, type ChartRef, type ChartSummary, type GitChart, type LoadedChart, type RepositoryInfo } from '@rqg/core';
 import { httpSource as source } from './api';
+import { canWriteFolders, chartDir, folderFromInput, pickFolder, type ChartDirHandle, type PickedFolder } from './localFolder';
 
-const emit = defineEmits<{ loaded: [chart: LoadedChart, ref: ChartRef] }>();
+const emit = defineEmits<{ loaded: [chart: LoadedChart, ref: ChartRef, dir?: ChartDirHandle] }>();
 
-type Tab = 'repo' | 'url' | 'git' | 'upload';
+type Tab = 'repo' | 'url' | 'git' | 'local';
 const tab = ref<Tab>('url');
 const busy = ref(false);
 const error = ref('');
@@ -22,7 +23,7 @@ async function run(fn: () => Promise<void>) {
   }
 }
 
-async function load(ref: Exclude<ChartRef, { kind: 'upload' }>) {
+async function load(ref: Exclude<ChartRef, { kind: 'upload' } | { kind: 'folder' }>) {
   await run(async () => emit('loaded', await source.load(ref), ref));
 }
 
@@ -85,6 +86,32 @@ async function findGitCharts() {
   });
 }
 
+// Local folder
+const folder = ref<PickedFolder>();
+const folderCharts = ref<GitChart[]>();
+async function openFolder(picked: PickedFolder | undefined) {
+  if (!picked) return;
+  folder.value = picked;
+  folderCharts.value = await listFolderCharts(picked.files);
+  if (folderCharts.value.length === 1) await loadFromFolder(folderCharts.value[0].path);
+  else if (!folderCharts.value.length) error.value = `No charts (folders with a Chart.yaml) found in ${picked.name}.`;
+}
+const chooseFolder = () => run(async () => openFolder(await pickFolder()));
+const folderInput = (e: Event) =>
+  run(async () => {
+    const input = e.target as HTMLInputElement;
+    await openFolder(input.files ? folderFromInput(input.files) : undefined);
+    input.value = '';
+  });
+async function loadFromFolder(path: string) {
+  const f = folder.value!;
+  await run(async () => {
+    const chart = await chartFromFolder(f.files, path);
+    const dir = f.root ? await chartDir(f.root, path) : undefined;
+    emit('loaded', chart, { kind: 'folder', folder: f.name, path }, dir);
+  });
+}
+
 // Upload
 async function upload(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0];
@@ -97,7 +124,7 @@ const TABS: [Tab, string][] = [
   ['url', 'URL'],
   ['repo', 'Repository'],
   ['git', 'Git'],
-  ['upload', 'Upload'],
+  ['local', 'This computer'],
 ];
 </script>
 
@@ -175,11 +202,35 @@ const TABS: [Tab, string][] = [
       </ul>
     </div>
 
-    <div v-else class="upload">
-      <label class="btn">
-        Choose a chart archive (.tgz)…
-        <input type="file" accept=".tgz,.tar.gz,application/gzip" class="sr-only" @change="upload" />
-      </label>
+    <div v-else class="local">
+      <div class="local-actions">
+        <button v-if="canWriteFolders" class="btn primary" :disabled="busy" @click="chooseFolder">Open chart folder…</button>
+        <label v-else class="btn primary">
+          Open chart folder…
+          <input type="file" webkitdirectory class="sr-only" @change="folderInput" />
+        </label>
+        <label class="btn">
+          Upload .tgz…
+          <input type="file" accept=".tgz,.tar.gz,application/gzip" class="sr-only" @change="upload" />
+        </label>
+      </div>
+      <small class="muted">
+        Pick a chart folder, or any folder that contains charts (for example a repo with a <code>charts/</code> folder). Files are read in
+        your browser and are not uploaded.
+        <template v-if="canWriteFolders">You can save questions.yaml straight back into the chart folder.</template>
+        <template v-else>Use Chrome or Edge to save questions.yaml back into the folder; this browser downloads it instead.</template>
+      </small>
+      <template v-if="folder && folderCharts && folderCharts.length > 1">
+        <p class="muted">{{ folderCharts.length }} charts in <strong>{{ folder.name }}</strong>:</p>
+        <ul class="charts">
+          <li v-for="c in folderCharts" :key="c.path">
+            <button @click="loadFromFolder(c.path)">
+              <strong>{{ c.name }} <span class="muted">{{ c.version }}</span></strong>
+              <span class="muted mono">{{ c.path || '(folder root)' }}</span>
+            </button>
+          </li>
+        </ul>
+      </template>
     </div>
 
     <p v-if="busy" class="muted" role="status">Loading…</p>
@@ -253,8 +304,17 @@ form .field {
 .charts button.active {
   background: var(--rqg-selected);
 }
-.upload {
-  padding: 16px 0;
+.local {
+  display: grid;
+  gap: 8px;
+}
+.local-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.local p {
+  margin: 0;
 }
 code {
   font-family: var(--rqg-mono);

@@ -46,7 +46,6 @@ var Defaults = []Repository{
 	{Name: "application-collection", URL: "oci://dp.apps.rancher.io/charts", Description: "SUSE Application Collection (requires credentials)", CredentialsSecret: "application-collection"},
 	{Name: "rancher-charts", URL: "https://charts.rancher.io", Description: "Rancher charts"},
 	{Name: "rancher-partner-charts", URL: "https://git.rancher.io/partner-charts", Description: "Rancher partner charts"},
-	{Name: "bitnami", URL: "oci://registry-1.docker.io/bitnamicharts", Description: "Bitnami charts (OCI)"},
 }
 
 // Store is an immutable set of repositories.

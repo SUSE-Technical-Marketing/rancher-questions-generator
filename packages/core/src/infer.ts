@@ -18,11 +18,18 @@ export function humanize(path: string): string {
     .join(' ');
 }
 
+/** The section every chart starts with: the first page of the install form, for the most-changed settings. */
+export const TOP_SECTION = 'Quick Start';
+/** Predefined section that holds service and ingress questions. */
+export const NETWORKING_SECTION = 'Networking';
+/** Sections a new project starts with, in order. */
+export const DEFAULT_SECTIONS = [TOP_SECTION, NETWORKING_SECTION];
+
 /** Map well-known top-level areas to friendly group names. */
 const GROUP_RULES: [RegExp, string][] = [
   [/(^|\.)(image|images|imagePullSecrets|registry)(\.|$)/i, 'Image'],
-  [/(^|\.)(ingress|gateway|httpRoute|route)(\.|$)/i, 'Ingress'],
-  [/(^|\.)(service|services)(\.|$)/i, 'Service'],
+  // Service and ingress settings always live together in the predefined Networking section.
+  [/(^|\.)(ingress|gateway|httpRoute|route|service|services)(\.|$)/i, NETWORKING_SECTION],
   [/(^|\.)(persistence|persistentVolume|storage|pvc|volume)s?(\.|$)/i, 'Storage'],
   [/(^|\.)(resources|limits|requests|autoscaling|hpa)(\.|$)/i, 'Resources'],
   [/(^|\.)(gpu|nvidia|runtimeClassName)(\.|$)/i, 'GPU'],
