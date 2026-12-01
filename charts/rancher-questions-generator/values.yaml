@@ -2,7 +2,7 @@
 
 global:
   cattle:
-    # Set by Rancher for air-gapped installs; overrides image.registry.
+    # Set by Rancher. Only used when image.useSystemDefaultRegistry is true.
     systemDefaultRegistry: ""
 
 image:
@@ -11,6 +11,9 @@ image:
   # Defaults to the chart's appVersion.
   tag: ""
   pullPolicy: IfNotPresent
+  # Pull from Rancher's global.cattle.systemDefaultRegistry instead of image.registry.
+  # Enable only if you mirror this image into that registry (air-gapped installs).
+  useSystemDefaultRegistry: false
 
 imagePullSecrets: []
 nameOverride: ""

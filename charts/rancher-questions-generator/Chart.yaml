@@ -2,8 +2,8 @@ apiVersion: v2
 name: rancher-questions-generator
 description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory blueprints
 type: application
-version: 2.0.0
-appVersion: "2.0.0"
+version: 2.0.1
+appVersion: "2.0.1"
 home: https://github.com/wiredquill/rancher-questions-generator
 sources:
   - https://github.com/wiredquill/rancher-questions-generator

@@ -62,11 +62,15 @@ Create the name of the service account to use
 {{- end }}
 {{- end }}
 {{/*
-Container image. Honours Rancher's global.cattle.systemDefaultRegistry for air-gapped installs.
+Container image. Rancher Prime sets global.cattle.systemDefaultRegistry (e.g. registry.rancher.com) for
+every app, but that registry only mirrors Rancher's own images, so it is used only when
+image.useSystemDefaultRegistry is true (air-gapped installs that mirror this image there).
 */}}
 {{- define "rancher-questions-generator.image" -}}
 {{- $registry := .Values.image.registry -}}
+{{- if .Values.image.useSystemDefaultRegistry }}
 {{- with .Values.global.cattle.systemDefaultRegistry }}{{ $registry = . }}{{ end -}}
+{{- end -}}
 {{- $tag := .Values.image.tag | default .Chart.AppVersion -}}
 {{- if $registry }}{{ printf "%s/%s:%s" $registry .Values.image.repository $tag }}{{ else }}{{ printf "%s:%s" .Values.image.repository $tag }}{{ end -}}
 {{- end }}
