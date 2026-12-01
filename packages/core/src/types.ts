@@ -69,7 +69,9 @@ export type ChartRef =
   | { kind: 'url'; url: string }
   | { kind: 'repo'; repository?: string; repositoryUrl?: string; chart: string; version?: string }
   | { kind: 'git'; url: string; ref?: string; path?: string }
-  | { kind: 'upload'; fileName: string };
+  | { kind: 'upload'; fileName: string }
+  /** A chart read from a local folder; `path` is the chart directory inside it. */
+  | { kind: 'folder'; folder: string; path: string };
 
 export interface RepositoryInfo {
   name: string;
@@ -104,7 +106,7 @@ export interface ChartSource {
   listCharts(repo: { repository?: string; repositoryUrl?: string }): Promise<ChartSummary[]>;
   chartVersions(repo: { repository?: string; repositoryUrl?: string }, chart: string): Promise<string[]>;
   listGitCharts(url: string, ref?: string): Promise<GitChart[]>;
-  load(ref: Exclude<ChartRef, { kind: 'upload' }>): Promise<LoadedChart>;
+  load(ref: Exclude<ChartRef, { kind: 'upload' } | { kind: 'folder' }>): Promise<LoadedChart>;
   upload?(file: File): Promise<LoadedChart>;
 }
 

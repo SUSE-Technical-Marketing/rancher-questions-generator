@@ -39,7 +39,7 @@ export const httpSource: Required<ChartSource> = {
   async listGitCharts(url, ref) {
     return (await post<{ charts: GitChart[] }>('git/charts', { url, ref: ref || undefined })).charts;
   },
-  load(ref: Exclude<ChartRef, { kind: 'upload' }>) {
+  load(ref: Exclude<ChartRef, { kind: 'upload' } | { kind: 'folder' }>) {
     switch (ref.kind) {
       case 'url':
         return post<LoadedChart>('charts/load', { url: ref.url });

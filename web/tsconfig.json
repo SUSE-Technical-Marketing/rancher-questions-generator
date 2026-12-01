@@ -8,7 +8,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "types": ["vite/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.vue", "../packages/*/src/**/*.ts", "../packages/*/src/**/*.vue"],

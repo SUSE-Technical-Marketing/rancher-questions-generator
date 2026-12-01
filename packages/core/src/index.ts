@@ -7,3 +7,4 @@ export * from './answers';
 export * from './validate';
 export * from './templates';
 export * from './project';
+export * from './folder';

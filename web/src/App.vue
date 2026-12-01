@@ -1,11 +1,22 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { serializeProject, TEMPLATES, type ChartRef, type LoadedChart } from '@rqg/core';
 import { FormPreview, QuestionEditor, QuestionList, ValuesTree, linkedCopies, locate, sectionOf, stripIds } from '@rqg/ui';
 import SourcePanel from './SourcePanel.vue';
 import logo from './assets/suse-logo-dark.svg';
 import { serverVersion } from './api';
 import { createStore } from './store';
+import {
+  canWriteFolders,
+  chartDir,
+  ensureWritable,
+  existingQuestionsFile,
+  pickFolder,
+  recallChartDir,
+  rememberChartDir,
+  writeQuestions,
+  type ChartDirHandle,
+} from './localFolder';
 
 const store = createStore();
 const { state } = store;
@@ -50,7 +61,50 @@ const parents = computed(() =>
 );
 const plain = computed(() => stripIds(state.questions));
 
-function onLoaded(chart: LoadedChart, ref: ChartRef) {
+// The chart folder questions.yaml is saved into (Chrome/Edge only), remembered across reloads.
+const chartFolder = shallowRef<ChartDirHandle>();
+const confirmReplace = ref<string>();
+const fromFolder = computed(() => state.source?.kind === 'folder');
+const folderLabel = computed(() => (state.source?.kind === 'folder' ? [state.source.folder, state.source.path].filter(Boolean).join('/') : ''));
+
+async function saveToFolder(confirmed = false) {
+  confirmReplace.value = undefined;
+  try {
+    let dir = chartFolder.value;
+    if (!dir) {
+      // Lost after a reload without stored access: ask for the chart folder again.
+      const picked = await pickFolder();
+      if (!picked?.root) return;
+      const src = state.source?.kind === 'folder' ? state.source : undefined;
+      dir = picked.files.has('Chart.yaml') ? picked.root : src && picked.name === src.folder ? await chartDir(picked.root, src.path) : undefined;
+      if (!dir) {
+        say(`Choose the folder that contains ${state.chart?.metadata.name ?? 'the chart'}'s Chart.yaml.`);
+        return;
+      }
+      chartFolder.value = dir;
+      await rememberChartDir(dir);
+    }
+    if (!(await ensureWritable(dir))) {
+      say('The browser did not allow saving to that folder.');
+      return;
+    }
+    const existing = await existingQuestionsFile(dir);
+    if (existing && !confirmed) {
+      confirmReplace.value = existing;
+      return;
+    }
+    const name = await writeQuestions(dir, store.yaml.value);
+    if (state.chart) state.chart.questionsYaml = store.yaml.value;
+    say(`Saved ${name} to ${folderLabel.value || dir.name}.`);
+  } catch (e) {
+    say(`Could not save to the folder: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function onLoaded(chart: LoadedChart, ref: ChartRef, dir?: ChartDirHandle) {
+  chartFolder.value = dir;
+  confirmReplace.value = undefined;
+  void rememberChartDir(dir);
   const had = state.questions.length;
   store.setChart(chart, ref);
   sourceOpen.value = false;
@@ -131,6 +185,7 @@ function onKey(e: KeyboardEvent) {
 }
 onMounted(async () => {
   window.addEventListener('keydown', onKey);
+  if (fromFolder.value && canWriteFolders) chartFolder.value = await recallChartDir();
   version.value = await serverVersion();
 });
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
@@ -147,6 +202,8 @@ const sourceLabel = computed(() => {
       return `${s.url.replace(/^https?:\/\//, '').replace(/\.git$/, '')}${s.path ? '/' + s.path : ''}`;
     case 'upload':
       return s.fileName;
+    case 'folder':
+      return `Local folder: ${[s.folder, s.path].filter(Boolean).join('/')}`;
   }
   return '';
 });
@@ -160,8 +217,8 @@ const sourceLabel = computed(() => {
       <input v-model="state.name" class="project-name" aria-label="Project name" />
       <nav class="actions" aria-label="Project">
         <button class="btn small" @click="newSession">New</button>
-        <label class="btn small">
-          Open…
+        <label class="btn small" title="Open a saved project (.rqg.json) or import a questions.yaml">
+          Open project…
           <input type="file" accept=".json,.yaml,.yml" class="sr-only" @change="openFile" />
         </label>
         <button class="btn small" title="Save project file (Ctrl/⌘+S)" @click="saveProject">Save</button>
@@ -169,9 +226,29 @@ const sourceLabel = computed(() => {
         <button class="btn small" :disabled="!store.canUndo.value" title="Undo (Ctrl/⌘+Z)" @click="store.undo">Undo</button>
         <button class="btn small" :disabled="!store.canRedo.value" title="Redo (Ctrl/⌘+Shift+Z)" @click="store.redo">Redo</button>
         <span class="sep" />
-        <button class="btn small primary-on-dark" :disabled="!state.questions.length" @click="downloadYaml">Download questions.yaml</button>
+        <button
+          v-if="fromFolder && canWriteFolders"
+          class="btn small primary-on-dark"
+          :disabled="!state.questions.length"
+          :title="`Write questions.yaml into ${folderLabel}`"
+          @click="saveToFolder()"
+        >
+          Save to chart folder
+        </button>
+        <button class="btn small" :class="{ 'primary-on-dark': !(fromFolder && canWriteFolders) }" :disabled="!state.questions.length" @click="downloadYaml">
+          Download questions.yaml
+        </button>
       </nav>
     </header>
+
+    <div v-if="confirmReplace" class="confirm" role="alertdialog" aria-label="Replace questions file">
+      <span>
+        Replace <strong>{{ folderLabel }}/{{ confirmReplace }}</strong> with the questions shown here?
+        <template v-if="errorCount"> There {{ errorCount === 1 ? 'is 1 error' : `are ${errorCount} errors` }} to fix first.</template>
+      </span>
+      <button class="btn small primary" @click="saveToFolder(true)">Replace</button>
+      <button class="btn small" @click="confirmReplace = undefined">Cancel</button>
+    </div>
 
     <main class="columns">
       <aside class="col left" aria-label="Chart">
@@ -314,7 +391,7 @@ body {
 <style scoped>
 .app {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto auto 1fr auto;
   height: 100%;
   min-height: 0;
 }
@@ -366,6 +443,18 @@ h1 {
   width: 1px;
   height: 20px;
   background: #1f5a52;
+}
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 12px 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--rqg-warning-bg);
+  color: var(--rqg-text);
+  border: 1px solid var(--rqg-border);
 }
 .columns {
   display: grid;

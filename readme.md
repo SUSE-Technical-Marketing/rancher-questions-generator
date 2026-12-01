@@ -9,11 +9,17 @@ It runs as a **standalone app** (one container, on any cluster or a laptop). It 
 ## What it does
 
 - **Loads charts from anywhere:** a `.tgz` URL (GitHub file links work), a Helm repository, an OCI registry such as
-  SUSE Application Collection, a Git repository (it finds every chart in the repo), or an uploaded archive.
+  SUSE Application Collection, a Git repository (it finds every chart in the repo), a folder on your computer, or an
+  uploaded archive.
+- **Works on your local charts:** open a chart folder, or any folder that contains charts, and in Chrome or Edge save
+  `questions.yaml` straight back into the chart folder. Files are read in the browser and never uploaded.
 - **Starts you off well:** keeps the chart's existing `questions.yaml`, or suggests questions for common settings
   (service, ingress, storage, resources, GPU), including inside umbrella charts. Comments in `values.yaml` become
   descriptions, and `values.schema.json` sets types, enums and limits.
-- **Edits visually:** drag to reorder, group into tabs, set `show_if` conditions and subquestions, quick-add templates.
+- **Edits visually:** drag questions between sections, rename sections in place, set `show_if` conditions and
+  subquestions, quick-add templates. Service and ingress questions live in a predefined Networking section.
+- **Has a top page:** the first section (Quick Start) holds the most-changed settings. Star any question to also show
+  it there; the two copies stay in sync.
 - **Previews the real form:** the install form as Rancher renders it, with live `show_if` and the values the install
   would set.
 - **Checks your work:** flags enum defaults that aren't options, `show_if` references to missing questions, and more.
