@@ -1,71 +1,118 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import type { Issue } from '@rqg/core';
-import { groupsOf, locate, type EditQuestion } from './model';
+import type { EditQuestion } from './model';
+import { isTopPageCopy, moveQuestion, onTopPage, sectionOf, type DropTarget } from './sections';
 
-const props = defineProps<{ issues: Issue[] }>();
+const props = defineProps<{
+  issues: Issue[];
+  /** Ordered section names; the first is the top page. */
+  sections: string[];
+  /** Section to put into rename mode (e.g. right after creating it); seq makes repeats trigger. */
+  editSection?: { name: string; seq: number };
+}>();
+const emit = defineEmits<{
+  rename: [from: string, to: string];
+  moveSection: [name: string, delta: number];
+  removeSection: [name: string];
+  pin: [id: string];
+  unpin: [id: string];
+  remove: [id: string];
+  move: [id: string, delta: number];
+}>();
 const questions = defineModel<EditQuestion[]>({ required: true });
 const selected = defineModel<string | undefined>('selected');
 
-const dragId = ref<string>();
-const overId = ref<string>();
-
-const groups = computed(() => groupsOf(questions.value));
+const top = () => props.sections[0];
 const issuesFor = (v: string) => props.issues.filter((i) => i.variable === v);
+const inSection = (s: string) => questions.value.filter((q) => sectionOf(q) === s);
 
-function inGroup(g: string) {
-  return questions.value.filter((q) => (q.group || 'General') === g);
+// Renaming: click a section name to edit it.
+const renaming = ref<string>();
+const draft = ref('');
+const renameInput = ref<HTMLInputElement[]>();
+async function startRename(s: string) {
+  renaming.value = s;
+  draft.value = s;
+  await nextTick();
+  renameInput.value?.[0]?.select();
 }
-
-function move(id: string, delta: number) {
-  const loc = locate(questions.value, id);
-  if (!loc) return;
-  const to = loc.index + delta;
-  if (to < 0 || to >= loc.list.length) return;
-  const [q] = loc.list.splice(loc.index, 1);
-  loc.list.splice(to, 0, q);
+function commitRename() {
+  if (renaming.value !== undefined && draft.value.trim() && draft.value.trim() !== renaming.value) emit('rename', renaming.value, draft.value.trim());
+  renaming.value = undefined;
 }
+watch(
+  () => props.editSection,
+  async (s) => {
+    if (!s) return;
+    await nextTick(); // the new section renders first
+    startRename(s.name);
+  },
+);
 
-function remove(id: string) {
-  const loc = locate(questions.value, id);
-  if (!loc) return;
-  loc.list.splice(loc.index, 1);
-  if (selected.value === id) selected.value = undefined;
+// Drag and drop: onto a question (insert before it) or onto a section (append).
+const dragId = ref<string>();
+const over = ref<string>();
+function drop(target: DropTarget) {
+  const id = dragId.value;
+  dragId.value = over.value = undefined;
+  if (id) moveQuestion(questions.value, id, target);
 }
-
-function onDrop(targetId: string) {
-  const from = dragId.value;
-  dragId.value = overId.value = undefined;
-  if (!from || from === targetId) return;
-  const src = locate(questions.value, from);
-  const dst = locate(questions.value, targetId);
-  if (!src || !dst) return;
-  // Only reorder within the same list (top level or the same parent's subquestions).
-  if (src.list !== dst.list) return;
-  const [q] = src.list.splice(src.index, 1);
-  const target = locate(questions.value, targetId)!;
-  // Dropping onto a question in another group moves it into that group.
-  if (!src.parent) q.group = questions.value[target.index]?.group ?? q.group;
-  target.list.splice(target.index, 0, q);
+function dragStart(e: DragEvent, id: string) {
+  dragId.value = id;
+  e.dataTransfer?.setData('text/plain', id);
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
 }
 </script>
 
 <template>
-  <div class="question-list">
-    <p v-if="!questions.length" class="muted empty">
-      No questions yet. Add values from the tree, use a quick-add template, or load a chart that has a questions.yaml.
-    </p>
-    <section v-for="g in groups" :key="g" class="group">
-      <h3>{{ g }}</h3>
+  <div class="question-list" @dragend="dragId = over = undefined">
+    <section
+      v-for="(s, si) in sections"
+      :key="s"
+      class="section"
+      :class="{ top: si === 0, over: over === 'section:' + s }"
+      @dragover.prevent="over = 'section:' + s"
+      @drop.prevent="drop({ section: s })"
+    >
+      <header>
+        <input
+          v-if="renaming === s"
+          ref="renameInput"
+          v-model="draft"
+          class="rename"
+          :aria-label="`Rename section ${s}`"
+          @keydown.enter.prevent="commitRename"
+          @keydown.esc.prevent="renaming = undefined"
+          @blur="commitRename"
+        />
+        <button v-else class="name" :title="'Rename section'" @click="startRename(s)">{{ s }}</button>
+        <span v-if="si === 0" class="badge top-badge" title="The first page of the install form. Put the most-changed settings here.">Top page</span>
+        <span class="muted count">{{ inSection(s).length }}</span>
+        <span class="spacer" />
+        <span class="section-actions">
+          <button v-if="si > 1" class="btn icon" :aria-label="`Move section ${s} up`" @click="emit('moveSection', s, -1)">↑</button>
+          <button v-if="si > 0 && si < sections.length - 1" class="btn icon" :aria-label="`Move section ${s} down`" @click="emit('moveSection', s, 1)">↓</button>
+          <button
+            v-if="si > 0"
+            class="btn icon"
+            :disabled="inSection(s).length > 0"
+            :title="inSection(s).length ? 'Move or remove its questions first' : 'Remove section'"
+            :aria-label="`Remove section ${s}`"
+            @click="emit('removeSection', s)"
+          >
+            ✕
+          </button>
+        </span>
+      </header>
       <ol>
-        <template v-for="q in inGroup(g)" :key="q._id">
+        <template v-for="q in inSection(s)" :key="q._id">
           <li
-            :class="{ selected: selected === q._id, over: overId === q._id, dragging: dragId === q._id }"
+            :class="{ selected: selected === q._id, over: over === q._id, dragging: dragId === q._id }"
             draggable="true"
-            @dragstart="dragId = q._id"
-            @dragend="dragId = overId = undefined"
-            @dragover.prevent="overId = q._id"
-            @drop.prevent="onDrop(q._id)"
+            @dragstart.stop="dragStart($event, q._id)"
+            @dragover.prevent.stop="over = q._id"
+            @drop.prevent.stop="drop({ beforeId: q._id })"
             @click="selected = q._id"
           >
             <span class="grip" aria-hidden="true">⋮⋮</span>
@@ -73,41 +120,64 @@ function onDrop(targetId: string) {
               <span class="label">{{ q.label || q.variable || '(unnamed)' }}</span>
               <span class="mono muted var">{{ q.variable }}</span>
             </span>
+            <span v-if="isTopPageCopy(questions, q, top())" class="badge link" title="Linked copy: edits stay in sync with the original">linked</span>
             <span class="badge">{{ q.type }}</span>
+            <span v-if="q.subquestions?.length" class="badge" :title="`${q.subquestions.length} subquestion(s)`">+{{ q.subquestions.length }}</span>
             <span v-if="q.show_if" class="badge" :title="`show_if: ${q.show_if}`">if</span>
             <span v-for="i in issuesFor(q.variable).slice(0, 1)" :key="i.message" :class="['dot', i.level]" :title="i.message">!</span>
             <span class="actions">
-              <button class="btn icon" :aria-label="`Move ${q.variable} up`" @click.stop="move(q._id, -1)">↑</button>
-              <button class="btn icon" :aria-label="`Move ${q.variable} down`" @click.stop="move(q._id, 1)">↓</button>
-              <button class="btn icon" :aria-label="`Remove ${q.variable}`" @click.stop="remove(q._id)">✕</button>
+              <button
+                v-if="si > 0 || isTopPageCopy(questions, q, top())"
+                class="btn icon pin"
+                :class="{ on: onTopPage(questions, q, top()) }"
+                :aria-pressed="onTopPage(questions, q, top())"
+                :title="onTopPage(questions, q, top()) ? `Remove from ${top()}` : `Also show on ${top()}`"
+                @click.stop="onTopPage(questions, q, top()) ? emit('unpin', q._id) : emit('pin', q._id)"
+              >
+                ★
+              </button>
+              <button class="btn icon" :aria-label="`Move ${q.variable} up`" @click.stop="emit('move', q._id, -1)">↑</button>
+              <button class="btn icon" :aria-label="`Move ${q.variable} down`" @click.stop="emit('move', q._id, 1)">↓</button>
+              <button class="btn icon" :aria-label="`Remove ${q.variable}`" @click.stop="emit('remove', q._id)">✕</button>
             </span>
           </li>
           <li
-            v-for="s in q.subquestions ?? []"
-            :key="s._id"
+            v-for="sq in q.subquestions ?? []"
+            :key="sq._id"
             class="sub"
-            :class="{ selected: selected === s._id, over: overId === s._id }"
+            :class="{ selected: selected === sq._id, over: over === sq._id, dragging: dragId === sq._id }"
             draggable="true"
-            @dragstart="dragId = s._id"
-            @dragend="dragId = overId = undefined"
-            @dragover.prevent="overId = s._id"
-            @drop.prevent="onDrop(s._id)"
-            @click="selected = s._id"
+            @dragstart.stop="dragStart($event, sq._id)"
+            @dragover.prevent.stop="over = sq._id"
+            @drop.prevent.stop="drop({ beforeId: sq._id })"
+            @click="selected = sq._id"
           >
             <span class="grip" aria-hidden="true">↳</span>
             <span class="main">
-              <span class="label">{{ s.label || s.variable }}</span>
-              <span class="mono muted var">{{ s.variable }}</span>
+              <span class="label">{{ sq.label || sq.variable }}</span>
+              <span class="mono muted var">{{ sq.variable }}</span>
             </span>
-            <span class="badge">{{ s.type }}</span>
-            <span v-for="i in issuesFor(s.variable).slice(0, 1)" :key="i.message" :class="['dot', i.level]" :title="i.message">!</span>
+            <span class="badge">{{ sq.type }}</span>
+            <span v-for="i in issuesFor(sq.variable).slice(0, 1)" :key="i.message" :class="['dot', i.level]" :title="i.message">!</span>
             <span class="actions">
-              <button class="btn icon" :aria-label="`Move ${s.variable} up`" @click.stop="move(s._id, -1)">↑</button>
-              <button class="btn icon" :aria-label="`Move ${s.variable} down`" @click.stop="move(s._id, 1)">↓</button>
-              <button class="btn icon" :aria-label="`Remove ${s.variable}`" @click.stop="remove(s._id)">✕</button>
+              <button
+                class="btn icon pin"
+                :class="{ on: onTopPage(questions, sq, top()) }"
+                :aria-pressed="onTopPage(questions, sq, top())"
+                :title="onTopPage(questions, sq, top()) ? `Remove from ${top()}` : `Also show on ${top()}`"
+                @click.stop="onTopPage(questions, sq, top()) ? emit('unpin', sq._id) : emit('pin', sq._id)"
+              >
+                ★
+              </button>
+              <button class="btn icon" :aria-label="`Move ${sq.variable} up`" @click.stop="emit('move', sq._id, -1)">↑</button>
+              <button class="btn icon" :aria-label="`Move ${sq.variable} down`" @click.stop="emit('move', sq._id, 1)">↓</button>
+              <button class="btn icon" :aria-label="`Remove ${sq.variable}`" @click.stop="emit('remove', sq._id)">✕</button>
             </span>
           </li>
         </template>
+        <li v-if="!inSection(s).length" class="empty-drop muted">
+          {{ si === 0 ? 'Star (★) a question to also show it here, or drag one in.' : 'Drag questions here.' }}
+        </li>
       </ol>
     </section>
   </div>
@@ -118,15 +188,61 @@ function onDrop(targetId: string) {
   overflow: auto;
   min-height: 0;
 }
-.empty {
-  padding: 24px 8px;
-  text-align: center;
+.section {
+  border-radius: var(--rqg-radius);
+  padding: 4px 4px 8px;
+  margin-bottom: 6px;
 }
-.group h3 {
-  font-size: 13px;
+.section.over {
+  background: var(--rqg-selected);
+}
+.section.top {
+  background: var(--rqg-surface-2);
+  border: 1px solid var(--rqg-border);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 4px 6px;
+  min-height: 28px;
+}
+.name {
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  margin-left: -4px;
   font-weight: 600;
-  margin: 16px 4px 6px;
-  color: var(--rqg-muted);
+  font-size: 14px;
+  cursor: text;
+  border-radius: 4px;
+}
+.name:hover {
+  background: var(--rqg-surface);
+  box-shadow: inset 0 0 0 1px var(--rqg-border);
+}
+.rename {
+  max-width: 240px;
+  padding: 2px 6px !important;
+  font-weight: 600;
+}
+.top-badge {
+  background: var(--rqg-selected);
+  border-color: var(--rqg-accent);
+}
+.count {
+  font-size: 12px;
+}
+.spacer {
+  flex: 1;
+}
+.section-actions {
+  display: flex;
+  opacity: 0;
+}
+header:hover .section-actions,
+header:focus-within .section-actions {
+  opacity: 1;
 }
 ol {
   list-style: none;
@@ -158,6 +274,14 @@ li.over {
 li.dragging {
   opacity: 0.5;
 }
+li.empty-drop {
+  justify-content: center;
+  border-style: dashed;
+  background: transparent;
+  cursor: default;
+  font-size: 13px;
+  padding: 10px;
+}
 .grip {
   color: var(--rqg-muted);
   cursor: grab;
@@ -180,6 +304,9 @@ li.dragging {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.badge.link {
+  border-color: var(--rqg-accent);
+}
 .dot {
   width: 18px;
   height: 18px;
@@ -201,9 +328,23 @@ li.dragging {
   display: flex;
   opacity: 0;
 }
+.pin.on {
+  color: var(--rqg-accent);
+  opacity: 1;
+}
 li:hover .actions,
 li.selected .actions,
 li:focus-within .actions {
   opacity: 1;
+}
+li:has(.pin.on) .actions {
+  opacity: 1;
+}
+li:has(.pin.on) .actions .btn:not(.pin) {
+  visibility: hidden;
+}
+li:hover:has(.pin.on) .actions .btn:not(.pin),
+li.selected:has(.pin.on) .actions .btn:not(.pin) {
+  visibility: visible;
 }
 </style>

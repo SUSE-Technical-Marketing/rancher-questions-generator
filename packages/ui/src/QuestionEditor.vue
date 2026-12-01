@@ -10,8 +10,10 @@ const props = defineProps<{
   variables: string[];
   parents: { id: string; label: string }[];
   issues: Issue[];
+  /** Other sections where linked copies of this question appear. */
+  linkedSections?: string[];
 }>();
-const emit = defineEmits<{ nest: [parentId: string]; unnest: []; duplicate: [] }>();
+const emit = defineEmits<{ nest: [parentId: string]; unnest: []; duplicate: []; changed: [] }>();
 
 const q = computed(() => props.question);
 const uid = computed(() => `qe-${props.question._id}`);
@@ -77,7 +79,10 @@ const subToggle = computed({
 </script>
 
 <template>
-  <form class="question-editor" @submit.prevent>
+  <form class="question-editor" @submit.prevent @input="emit('changed')" @change="emit('changed')">
+    <p v-if="linkedSections?.length" class="linked">
+      Also shown in <strong>{{ linkedSections.join(', ') }}</strong>. Changes here apply there too.
+    </p>
     <div v-if="issues.length" class="issues">
       <p v-for="i in issues" :key="i.message" :class="i.level">{{ i.message }}</p>
     </div>
@@ -105,7 +110,7 @@ const subToggle = computed({
         <small class="muted">{{ TYPE_HELP[q.type] }}</small>
       </label>
       <label v-if="!isSub" class="field">
-        <span>Group (tab)</span>
+        <span>Section</span>
         <input v-model="q.group" :list="`${uid}-groups`" />
       </label>
     </div>
@@ -195,6 +200,12 @@ const subToggle = computed({
 small code,
 .issues code {
   font-family: var(--rqg-mono);
+}
+.linked {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: var(--rqg-radius);
+  background: var(--rqg-selected);
 }
 .issues p {
   margin: 0 0 6px;

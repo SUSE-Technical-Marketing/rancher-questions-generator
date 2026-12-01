@@ -1,4 +1,4 @@
-import { questionFor } from './infer';
+import { NETWORKING_SECTION, questionFor } from './infer';
 import type { Question, QuestionType } from './types';
 import type { ParsedValues } from './values';
 
@@ -27,7 +27,7 @@ export const TEMPLATES: Template[] = [
     id: 'service',
     name: 'Service',
     description: 'Service type and port',
-    group: 'Service',
+    group: NETWORKING_SECTION,
     fields: [
       { path: 'service.type', label: 'Service Type', type: 'enum', options: ['ClusterIP', 'NodePort', 'LoadBalancer'], default: 'ClusterIP' },
       { path: 'service.port', label: 'Service Port', type: 'int' },
@@ -37,7 +37,7 @@ export const TEMPLATES: Template[] = [
     id: 'ingress',
     name: 'Ingress',
     description: 'Expose the app with an Ingress and hostname',
-    group: 'Ingress',
+    group: NETWORKING_SECTION,
     toggle: true,
     fields: [
       { path: 'ingress.enabled', label: 'Enable Ingress', type: 'boolean', default: false },

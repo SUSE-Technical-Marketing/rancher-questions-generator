@@ -1,7 +1,12 @@
 import type { Question } from '@rqg/core';
 
 /** A question being edited: same shape as questions.yaml plus a stable id for lists and drag-and-drop. */
-export type EditQuestion = Omit<Question, 'subquestions'> & { _id: string; subquestions?: EditQuestion[] };
+export type EditQuestion = Omit<Question, 'subquestions'> & {
+  _id: string;
+  /** Shared by linked copies of the same question (e.g. on the top page and in its own section). */
+  _link?: string;
+  subquestions?: EditQuestion[];
+};
 
 let counter = 0;
 export const newId = () => `q${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -11,7 +16,7 @@ export function withIds(qs: Question[]): EditQuestion[] {
 }
 
 export function stripIds(qs: EditQuestion[]): Question[] {
-  return qs.map(({ _id, subquestions, ...q }) => {
+  return qs.map(({ _id, _link, subquestions, ...q }) => {
     const out = { ...q } as Question;
     if (subquestions?.length) out.subquestions = stripIds(subquestions);
     else delete out.subquestions;

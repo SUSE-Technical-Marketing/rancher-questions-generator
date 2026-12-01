@@ -8,7 +8,8 @@ import { parseValues, type ParsedValues } from './values';
  * `toggle` paths become boolean questions with the following entries as subquestions.
  */
 interface Rule {
-  suffix: string;
+  /** One suffix, or alternative spellings of the same setting (the shallowest match wins). */
+  suffix: string | string[];
   label?: string;
   toggle?: boolean;
   sub?: string[];
@@ -18,7 +19,7 @@ const RULES: Rule[] = [
   { suffix: 'replicaCount', label: 'Replicas' },
   { suffix: 'image.tag', label: 'Image Tag' },
   { suffix: 'service.type', label: 'Service Type' },
-  { suffix: 'service.port', label: 'Service Port' },
+  { suffix: ['service.port', 'service.ports.http'], label: 'Service Port' },
   { suffix: 'ingress.enabled', label: 'Enable Ingress', toggle: true, sub: ['ingress.className', 'ingress.hosts[0].host', 'ingress.host', 'ingress.hostname'] },
   { suffix: 'persistence.enabled', label: 'Enable Persistent Storage', toggle: true, sub: ['persistence.size', 'persistence.storageClass'] },
   { suffix: 'persistentVolume.enabled', label: 'Enable Persistent Storage', toggle: true, sub: ['persistentVolume.size', 'persistentVolume.storageClass'] },
@@ -44,12 +45,18 @@ export function suggestQuestions(values: ParsedValues, schemaText?: string, maxD
   const paths = [...values.byPath.keys()].filter((p) => p.split('.').length <= maxDepth + 3);
 
   for (const rule of RULES) {
-    for (const path of paths) {
-      const prefix = matches(path, rule.suffix);
-      if (prefix === undefined || used.has(path)) continue;
-      if (prefix.split('.').filter(Boolean).length > maxDepth) continue;
-      const node = values.byPath.get(path)!;
-      if (node.kind === 'object' || node.kind === 'array') continue;
+    // Only the outermost match: "image.tag", not "metrics.image.tag" as well.
+    const suffixes = Array.isArray(rule.suffix) ? rule.suffix : [rule.suffix];
+    const found = paths
+      .flatMap((path) => suffixes.map((suffix) => ({ path, prefix: matches(path, suffix) })))
+      .filter((m): m is { path: string; prefix: string } => m.prefix !== undefined && !used.has(m.path))
+      .filter((m) => m.prefix.split('.').filter(Boolean).length <= maxDepth)
+      .filter((m) => {
+        const n = values.byPath.get(m.path)!;
+        return n.kind !== 'object' && n.kind !== 'array';
+      });
+    const depth = Math.min(...found.map((m) => m.prefix.split('.').filter(Boolean).length));
+    for (const { path, prefix } of found.filter((m) => m.prefix.split('.').filter(Boolean).length === depth)) {
       const q = questionFor(values, path, schema);
       if (rule.label) q.label = rule.label;
       used.add(path);

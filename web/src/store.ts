@@ -1,5 +1,6 @@
 import { computed, reactive, ref, watch } from 'vue';
 import {
+  DEFAULT_SECTIONS,
   allVariables,
   applyTemplate,
   initialAnswers,
@@ -19,7 +20,24 @@ import {
   type Project,
   type Template,
 } from '@rqg/core';
-import { locate, newId, stripIds, withIds, type EditQuestion } from '@rqg/ui';
+import {
+  effectiveSections,
+  initialSections,
+  linkedCopies,
+  locate,
+  moveSection as moveSectionIn,
+  newId,
+  orderBySections,
+  pinToTop,
+  relink,
+  renameSection as renameSectionIn,
+  sectionOf,
+  stripIds,
+  syncLinked as syncLinkedIn,
+  unpinFromTop,
+  withIds,
+  type EditQuestion,
+} from '@rqg/ui';
 
 const STORAGE_KEY = 'rqg.project.v1';
 
@@ -40,15 +58,19 @@ export function createStore() {
     source: saved?.source as ChartRef | undefined,
     chart: saved?.chart as LoadedChart | undefined,
     extra: saved?.doc.extra,
-    questions: withIds(saved?.doc.questions ?? []) as EditQuestion[],
+    questions: relink(withIds(saved?.doc.questions ?? [])) as EditQuestion[],
+    sections: (saved?.sections ?? [...DEFAULT_SECTIONS]) as string[],
     answers: (saved?.answers ?? {}) as Answers,
     selected: undefined as string | undefined,
     /** Set when a chart was loaded on top of existing questions. */
-    pendingChartQuestions: undefined as EditQuestion[] | undefined,
+    pendingChartQuestions: undefined as { questions: EditQuestion[]; sections: string[] } | undefined,
   });
 
   const values = computed(() => parseValues(state.chart?.valuesYaml ?? ''));
-  const plainQuestions = computed(() => stripIds(state.questions));
+  /** Section order including empty sections; the first is the top page. */
+  const sections = computed(() => effectiveSections(state.questions, state.sections));
+  const top = computed(() => sections.value[0]);
+  const plainQuestions = computed(() => stripIds(orderBySections(state.questions, sections.value)));
   const issues = computed(() => (state.chart ? validateQuestions(plainQuestions.value, values.value.data) : []));
   const yaml = computed(() => toQuestionsYaml({ questions: plainQuestions.value, extra: state.extra }));
   const used = computed(() => new Set(allVariables(plainQuestions.value)));
@@ -56,12 +78,13 @@ export function createStore() {
   // Undo history of question lists.
   const history: string[] = [];
   const future: string[] = [];
-  let last = JSON.stringify(state.questions);
+  const snapshot = () => JSON.stringify({ q: state.questions, s: state.sections });
+  let last = snapshot();
   let restoring = false;
   const canUndo = ref(false);
   const canRedo = ref(false);
   watch(
-    () => JSON.stringify(state.questions),
+    snapshot,
     (now) => {
       if (restoring) {
         restoring = false;
@@ -81,7 +104,9 @@ export function createStore() {
     if (snap === undefined) return;
     to.push(last);
     restoring = true;
-    state.questions = JSON.parse(snap);
+    const parsed = JSON.parse(snap) as { q: EditQuestion[]; s: string[] };
+    state.questions = parsed.q;
+    state.sections = parsed.s;
     canUndo.value = history.length > 0;
     canRedo.value = future.length > 0;
   }
@@ -92,7 +117,7 @@ export function createStore() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const lastSaved = ref<Date>();
   watch(
-    () => [state.name, state.source, state.chart, state.questions, state.answers, state.extra],
+    () => [state.name, state.source, state.chart, state.questions, state.sections, state.answers, state.extra],
     () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -113,6 +138,7 @@ export function createStore() {
       source: state.source,
       chart: state.chart,
       doc: { questions: plainQuestions.value, extra: state.extra },
+      sections: sections.value,
       answers: state.answers,
     };
   }
@@ -135,11 +161,16 @@ export function createStore() {
     } catch {
       /* invalid questions.yaml in the chart: start from suggestions */
     }
-    if (!fromChart.length) fromChart = withIds(suggestQuestions(parseValues(chart.valuesYaml), chart.valuesSchema));
+    const hadChartQuestions = fromChart.length > 0;
+    if (!hadChartQuestions) fromChart = withIds(suggestQuestions(parseValues(chart.valuesYaml), chart.valuesSchema));
+    relink(fromChart);
+    const chartSections = initialSections(fromChart, hadChartQuestions);
+    if (!hadChartQuestions) pinCommon(fromChart, chartSections[0]);
     if (state.questions.length) {
-      state.pendingChartQuestions = fromChart;
+      state.pendingChartQuestions = { questions: fromChart, sections: chartSections };
     } else {
       state.questions = fromChart;
+      state.sections = chartSections;
       state.extra = extra;
       state.pendingChartQuestions = undefined;
     }
@@ -148,7 +179,10 @@ export function createStore() {
   }
 
   function acceptChartQuestions() {
-    if (state.pendingChartQuestions) state.questions = state.pendingChartQuestions;
+    if (state.pendingChartQuestions) {
+      state.questions = state.pendingChartQuestions.questions;
+      state.sections = state.pendingChartQuestions.sections;
+    }
     state.pendingChartQuestions = undefined;
     resetAnswers();
   }
@@ -161,7 +195,10 @@ export function createStore() {
   }
 
   function addBlank() {
-    const q: EditQuestion = { _id: newId(), variable: '', label: 'New question', type: 'string', group: 'General' };
+    // New questions go into the selected question's section.
+    const sel = state.selected ? locate(state.questions, state.selected) : undefined;
+    const group = sel ? sectionOf(sel.parent ?? sel.list[sel.index]) : sections.value[1] ?? 'General';
+    const q: EditQuestion = { _id: newId(), variable: '', label: 'New question', type: 'string', group };
     state.questions.push(q);
     state.selected = q._id;
   }
@@ -182,6 +219,79 @@ export function createStore() {
     if (ids[0]) state.selected = ids[0]._id;
     resetAnswers();
     return ids.length;
+  }
+
+  /** Put the most commonly changed settings on the top page of a fresh chart. */
+  function pinCommon(qs: EditQuestion[], topName: string) {
+    const all = qs.flatMap((q) => [q, ...(q.subquestions ?? [])]);
+    const picks = [all.find((q) => /(^|\.)service\.type$/.test(q.variable)), all.find((q) => q.type === 'storageclass')];
+    for (const p of picks) if (p) pinToTop(qs, p._id, topName);
+  }
+
+  // Sections
+  function renameSection(from: string, to: string) {
+    state.sections = renameSectionIn(state.questions, sections.value, from, to);
+  }
+  function moveSection(name: string, delta: number) {
+    state.sections = moveSectionIn(sections.value, name, delta);
+  }
+  function removeSection(name: string) {
+    if (state.questions.some((q) => sectionOf(q) === name)) return;
+    state.sections = sections.value.filter((s) => s !== name);
+  }
+  function addSection(): string {
+    let name = 'New section';
+    for (let i = 2; sections.value.includes(name); i++) name = `New section ${i}`;
+    state.sections = [...sections.value, name];
+    return name;
+  }
+
+  // Top page
+  function pin(id: string) {
+    const copy = pinToTop(state.questions, id, top.value);
+    if (copy) resetAnswersKeep();
+    return copy;
+  }
+  function unpin(id: string) {
+    const loc = locate(state.questions, id);
+    const wasSelected = loc && state.selected === id && sectionOf(loc.list[loc.index]) === top.value && !loc.parent;
+    unpinFromTop(state.questions, id, top.value);
+    if (wasSelected && !locate(state.questions, id)) state.selected = undefined;
+  }
+  function syncLinked(id: string) {
+    syncLinkedIn(state.questions, id);
+  }
+
+  function remove(id: string) {
+    const loc = locate(state.questions, id);
+    if (!loc) return;
+    const q = loc.list[loc.index];
+    const others = linkedCopies(state.questions, q);
+    loc.list.splice(loc.index, 1);
+    if (others.length === 1) delete others[0]._link;
+    if (loc.parent && !loc.parent.subquestions?.length) {
+      delete loc.parent.subquestions;
+      delete loc.parent.show_subquestion_if;
+    }
+    if (state.selected === id) state.selected = undefined;
+  }
+
+  /** Move a question up or down within its section (or its parent's subquestions). */
+  function moveWithin(id: string, delta: number) {
+    const loc = locate(state.questions, id);
+    if (!loc) return;
+    const list = loc.list;
+    const q = list[loc.index];
+    let j = loc.index + delta;
+    if (!loc.parent) while (j >= 0 && j < list.length && sectionOf(list[j]) !== sectionOf(q)) j += delta;
+    if (j < 0 || j >= list.length) return;
+    [list[loc.index], list[j]] = [list[j], list[loc.index]];
+  }
+
+  /** Fill answers for newly added questions without disturbing existing ones. */
+  function resetAnswersKeep() {
+    const fresh = initialAnswers(plainQuestions.value, values.value.data);
+    state.answers = { ...fresh, ...state.answers };
   }
 
   function nest(id: string, parentId: string) {
@@ -222,6 +332,7 @@ export function createStore() {
       chart: undefined,
       extra: undefined,
       questions: [],
+      sections: [...DEFAULT_SECTIONS],
       answers: {},
       selected: undefined,
       pendingChartQuestions: undefined,
@@ -235,23 +346,27 @@ export function createStore() {
       source: p.source,
       chart: p.chart,
       extra: p.doc.extra,
-      questions: withIds(p.doc.questions),
+      questions: relink(withIds(p.doc.questions)),
       answers: p.answers ?? {},
       selected: undefined,
       pendingChartQuestions: undefined,
     });
+    state.sections = p.sections ?? initialSections(state.questions, true);
     if (!p.answers) resetAnswers();
   }
 
   function importQuestionsYaml(text: string) {
     const doc = parseQuestionsYaml(text);
-    state.questions = withIds(doc.questions);
+    state.questions = relink(withIds(doc.questions));
+    state.sections = initialSections(state.questions, true);
     state.extra = doc.extra;
     resetAnswers();
   }
 
   return {
     state,
+    sections,
+    top,
     values,
     issues,
     yaml,
@@ -268,6 +383,15 @@ export function createStore() {
     addBlank,
     addSuggestions,
     addTemplate,
+    renameSection,
+    moveSection,
+    removeSection,
+    addSection,
+    pin,
+    unpin,
+    syncLinked,
+    remove,
+    moveWithin,
     nest,
     unnest,
     duplicate,

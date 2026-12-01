@@ -10,6 +10,8 @@ export interface Project {
   /** The chart as loaded, so a project opens without network access. */
   chart?: LoadedChart;
   doc: QuestionsDoc;
+  /** Section (tab) order, including empty sections. The first is the top page. */
+  sections?: string[];
   answers?: Answers;
   updatedAt: string;
 }

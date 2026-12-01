@@ -103,6 +103,17 @@ describe('suggestions on the real ollama-suse chart', () => {
   });
 });
 
+describe('suggestions pick the outermost match', () => {
+  it('ignores nested copies such as metrics.image.tag', () => {
+    const v = parseValues('image:\n  tag: "1"\nmetrics:\n  image:\n    tag: "2"\n  service:\n    port: 9113\nservice:\n  type: ClusterIP\n  ports:\n    http: 80\n');
+    const vars = suggestQuestions(v).map((q) => `${q.group}:${q.variable}`);
+    expect(vars).toContain('Image:image.tag');
+    expect(vars).not.toContain('Image:metrics.image.tag');
+    expect(vars).toContain('Networking:service.ports.http');
+    expect(vars).not.toContain('Networking:metrics.service.port');
+  });
+});
+
 describe('show_if and answers', () => {
   const qs: Question[] = [
     { variable: 'ingress.enabled', type: 'boolean', default: false, show_subquestion_if: true, subquestions: [{ variable: 'ingress.host', type: 'hostname' }] },

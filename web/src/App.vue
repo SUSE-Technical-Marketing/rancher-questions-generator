@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { serializeProject, TEMPLATES, type ChartRef, type LoadedChart } from '@rqg/core';
-import { FormPreview, QuestionEditor, QuestionList, ValuesTree, locate, stripIds } from '@rqg/ui';
+import { FormPreview, QuestionEditor, QuestionList, ValuesTree, linkedCopies, locate, sectionOf, stripIds } from '@rqg/ui';
 import SourcePanel from './SourcePanel.vue';
 import logo from './assets/suse-logo-dark.svg';
 import { serverVersion } from './api';
@@ -27,7 +27,23 @@ const selectedQ = computed(() => (selected.value ? selected.value.list[selected.
 const selectedIssues = computed(() => store.issues.value.filter((i) => selectedQ.value && i.variable === selectedQ.value.variable));
 const errorCount = computed(() => store.issues.value.filter((i) => i.level === 'error').length);
 const warningCount = computed(() => store.issues.value.filter((i) => i.level === 'warning').length);
-const groups = computed(() => [...new Set(state.questions.map((q) => q.group || 'General'))]);
+const groups = computed(() => store.sections.value);
+const editSection = ref<{ name: string; seq: number }>();
+let editSeq = 0;
+function addSection() {
+  editSection.value = { name: store.addSection(), seq: ++editSeq };
+}
+const linkedSections = computed(() => {
+  const q = selectedQ.value;
+  if (!q) return [];
+  return [...new Set(linkedCopies(state.questions, q).map((c) => {
+    const loc = locate(state.questions, c._id);
+    return loc?.parent ? sectionOf(loc.parent) : sectionOf(c);
+  }))];
+});
+function pin(id: string) {
+  if (store.pin(id)) say(`Also shown on ${store.top.value}. Edits stay in sync.`);
+}
 const variables = computed(() => [...store.values.value.byPath.keys()]);
 const parents = computed(() =>
   state.questions.filter((q) => q._id !== state.selected).map((q) => ({ id: q._id, label: `${q.label || q.variable} (${q.variable})` })),
@@ -199,7 +215,8 @@ const sourceLabel = computed(() => {
                 </li>
               </ul>
             </div>
-            <button class="btn small" @click="store.addBlank">+ Blank</button>
+            <button class="btn small" @click="store.addBlank">+ Question</button>
+            <button class="btn small" @click="addSection">+ Section</button>
           </div>
           <p v-if="errorCount || warningCount" class="issue-summary">
             <span v-if="errorCount" class="err">{{ errorCount }} error{{ errorCount === 1 ? '' : 's' }}</span>
@@ -207,11 +224,24 @@ const sourceLabel = computed(() => {
             <span class="muted">Select a question to see details.</span>
           </p>
           <div v-if="state.pendingChartQuestions" class="banner">
-            The new chart has {{ state.pendingChartQuestions.length }} questions of its own. Your current questions were kept.
+            The new chart has {{ state.pendingChartQuestions.questions.length }} questions of its own. Your current questions were kept.
             <button class="btn small" @click="store.acceptChartQuestions">Use the chart's questions</button>
             <button class="btn small" @click="state.pendingChartQuestions = undefined">Dismiss</button>
           </div>
-          <QuestionList v-model="state.questions" v-model:selected="state.selected" :issues="store.issues.value" />
+          <QuestionList
+            v-model="state.questions"
+            v-model:selected="state.selected"
+            :issues="store.issues.value"
+            :sections="store.sections.value"
+            :edit-section="editSection"
+            @rename="store.renameSection"
+            @move-section="store.moveSection"
+            @remove-section="store.removeSection"
+            @pin="pin"
+            @unpin="store.unpin"
+            @remove="store.remove"
+            @move="store.moveWithin"
+          />
         </div>
       </section>
 
@@ -233,6 +263,8 @@ const sourceLabel = computed(() => {
                 :variables="variables"
                 :parents="parents"
                 :issues="selectedIssues"
+                :linked-sections="linkedSections"
+                @changed="store.syncLinked(selectedQ!._id)"
                 @nest="(p) => store.nest(selectedQ!._id, p)"
                 @unnest="store.unnest(selectedQ!._id)"
                 @duplicate="store.duplicate(selectedQ!._id)"
