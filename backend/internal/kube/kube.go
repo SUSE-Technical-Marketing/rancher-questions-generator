@@ -4,6 +4,7 @@
 package kube
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -178,6 +179,11 @@ func fromKubeconfig() (*Client, error) {
 	if c.base == "" {
 		return nil, fmt.Errorf("kubeconfig %s: cluster %q not found", path, clusterName)
 	}
+	// RQG_KUBE_SERVER points the kubeconfig's credentials at another API URL,
+	// for example Rancher's proxy to its local cluster (…/k8s/clusters/local).
+	if v := strings.TrimSuffix(os.Getenv("RQG_KUBE_SERVER"), "/"); v != "" {
+		c.base = v
+	}
 	for _, u := range kc.Users {
 		if u.Name != userName {
 			continue
@@ -235,8 +241,17 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return e.Message }
 
-func (c *Client) get(ctx context.Context, path string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+// Server is the API server URL, for display.
+func (c *Client) Server() string { return c.base }
+
+// Do sends a request to the API server and decodes a JSON response into out
+// (when not nil). Non-2xx responses become a *StatusError.
+func (c *Client) Do(ctx context.Context, method, path, contentType string, body []byte, out any) error {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rd)
 	if err != nil {
 		return err
 	}
@@ -244,26 +259,36 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	req.Header.Set("Accept", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("contacting the Kubernetes API: %w", err)
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
+	data, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	if err != nil {
 		return err
 	}
-	if res.StatusCode != http.StatusOK {
+	if res.StatusCode < 200 || res.StatusCode > 299 {
 		var st struct {
 			Message string `json:"message"`
 		}
-		_ = json.Unmarshal(body, &st)
+		_ = json.Unmarshal(data, &st)
 		if st.Message == "" {
 			st.Message = res.Status
 		}
 		return &StatusError{Code: res.StatusCode, Message: st.Message}
 	}
-	return json.Unmarshal(body, out)
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(data, out)
+}
+
+func (c *Client) get(ctx context.Context, path string, out any) error {
+	return c.Do(ctx, http.MethodGet, path, "", nil, out)
 }
 
 // ListSecrets lists the Secrets in a namespace, or in every namespace when ns is "".
@@ -286,4 +311,12 @@ func (c *Client) GetSecret(ctx context.Context, ns, name string) (Secret, error)
 	var s Secret
 	err := c.get(ctx, "/api/v1/namespaces/"+url.PathEscape(ns)+"/secrets/"+url.PathEscape(name), &s)
 	return s, err
+}
+
+// NewClient connects to an API server URL with a bearer token (tests, tools).
+func NewClient(base, token string, hc *http.Client) *Client {
+	if hc == nil {
+		hc = http.DefaultClient
+	}
+	return &Client{base: strings.TrimSuffix(base, "/"), token: token, http: hc, Context: "test"}
 }

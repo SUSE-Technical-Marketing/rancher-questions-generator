@@ -70,6 +70,18 @@ components:
 
 ### Try a blueprint in AI Factory
 
+**From the app:** **Install to cluster…** creates or updates the Blueprint where AI Factory runs, after a dry run that
+checks the name (replace, or install a copy under another name), that every `chartRepo` is a ClusterRepo there, and
+that the cluster accepts it. It works when the server can reach that cluster, which is Rancher's `local` cluster:
+
+- Locally, with a kubeconfig from that Rancher pointed at `local`:
+  `KUBECONFIG=~/.kube/mort.yaml RQG_KUBE_SERVER=https://<rancher-host>/k8s/clusters/local make dev-api`.
+- Installed on Rancher's `local` cluster, with `blueprintInstall.enabled=true` (grants create/patch on Blueprints).
+- On any other cluster the dialog explains why it cannot install; the Rancher extension (planned) installs with your
+  own Rancher login.
+
+**With kubectl:**
+
 AI Factory runs on Rancher's `local` cluster, where Blueprints are cluster-scoped (no namespace). With a kubeconfig for
 any cluster in that Rancher, reach `local` through Rancher's proxy:
 

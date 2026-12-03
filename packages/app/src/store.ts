@@ -91,6 +91,17 @@ function readSaved(): Project | undefined {
   }
 }
 
+/**
+ * Editing Blueprint details once copied the dialog's chartRepo and values
+ * options into spec, which the Blueprint CRD rejects. Drop them.
+ */
+function withoutStrayFields<T extends { blueprint: Blueprint } | undefined>(bp: T): T {
+  const spec = bp?.blueprint.spec as (Record<string, unknown> & Blueprint['spec']) | undefined;
+  if (!bp || !spec || (typeof spec.values !== 'string' && typeof spec.chartRepo !== 'string')) return bp;
+  const { values: _v, chartRepo: _r, ...rest } = spec;
+  return { ...bp, blueprint: { ...bp.blueprint, spec: typeof _v === 'string' || typeof _r === 'string' ? (rest as Blueprint['spec']) : spec } };
+}
+
 /** A blueprint component while editing, with its download status. */
 export type ComponentSlot = BlueprintComponentState & {
   status?: 'loading' | 'ready' | 'error';
@@ -134,7 +145,7 @@ export function createStore(platform: Platform) {
     /** Set when a chart was loaded on top of existing questions. */
     pendingChartQuestions: undefined as { questions: EditQuestion[]; sections: string[] } | undefined,
     /** Set while editing an AI Factory blueprint; the editor shows its active component. */
-    bp: saved?.blueprint as BlueprintState | undefined,
+    bp: withoutStrayFields(saved?.blueprint as BlueprintState | undefined),
   });
 
   const values = computed(() => parseValues(state.chart?.valuesYaml ?? ''));
@@ -513,7 +524,7 @@ export function createStore(platform: Platform) {
     syncFolderNames();
     if (p.blueprint) {
       state.name = p.name;
-      state.bp = { ...p.blueprint, components: p.blueprint.components.map((c) => ({ ...c, status: c.chart ? 'ready' : 'loading' })) };
+      state.bp = withoutStrayFields({ ...p.blueprint, components: p.blueprint.components.map((c) => ({ ...c, status: c.chart ? 'ready' : 'loading' })) });
       histories.clear();
       show(Math.min(p.blueprint.active, p.blueprint.components.length - 1));
       void loadMissing();
@@ -935,7 +946,9 @@ export function createStore(platform: Platform) {
     const b = bp.blueprint;
     const conventional = !b.metadata.name || b.metadata.name === blueprintResourceName(b.spec.displayName, b.spec.version);
     const spec = { ...b.spec };
-    for (const [k, v] of Object.entries(patch) as [keyof NewBlueprintOptions, string | undefined][]) {
+    // Only the blueprint's own details: the dialog also carries create-time options (chartRepo, values).
+    const DETAILS = ['displayName', 'version', 'description', 'source', 'icon'] as const;
+    for (const [k, v] of Object.entries(patch).filter(([k]) => (DETAILS as readonly string[]).includes(k)) as [keyof NewBlueprintOptions, string | undefined][]) {
       const t = v?.trim();
       if (k === 'displayName' || k === 'version') spec[k] = t ?? '';
       else if (t) spec[k] = t as BlueprintOrigin;

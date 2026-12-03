@@ -27,7 +27,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "rancher-questions-generator.serviceAccountName" . }}
-      automountServiceAccountToken: {{ .Values.secretPicker.enabled }}
+      automountServiceAccountToken: {{ or .Values.secretPicker.enabled .Values.blueprintInstall.enabled }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -50,6 +50,10 @@ spec:
             {{- else }}
             - name: RQG_SECRETS
               value: "off"
+            {{- end }}
+            {{- if .Values.blueprintInstall.enabled }}
+            - name: RQG_BLUEPRINT_INSTALL
+              value: "on"
             {{- end }}
             - name: RQG_MAX_DOWNLOAD_MB
               value: {{ .Values.config.maxDownloadMB | quote }}

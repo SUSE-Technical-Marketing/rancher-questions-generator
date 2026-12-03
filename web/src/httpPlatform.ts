@@ -1,5 +1,5 @@
 import type { ChartRef, ChartSource, ChartSummary, ClusterRepoInfo, GitChart, LoadedChart, RepositoryInfo } from '@rqg/core';
-import type { GitBlueprint, Platform, SecretList, SecretRef } from '@rqg/app';
+import type { BlueprintTarget, ClusterStatus, GitBlueprint, InstallCheck, Platform, SecretList, SecretRef } from '@rqg/app';
 
 /**
  * ChartSource backed by the Go server. Paths are relative ("api/…") so the app
@@ -124,6 +124,13 @@ async function restoreSecretPicks(repos: RepositoryInfo[]): Promise<RepositoryIn
 }
 
 
+/** Installing Blueprints into the cluster the server is connected to. */
+const cluster: BlueprintTarget = {
+  status: () => call<ClusterStatus>('cluster'),
+  check: (yaml) => post<InstallCheck>('cluster/blueprints', { yaml, dryRun: true }),
+  apply: (yaml) => post<{ name: string; created: boolean }>('cluster/blueprints', { yaml }),
+};
+
 /** The standalone app: everything goes through the Go server. */
 export const httpPlatform: Platform = {
   kind: 'standalone',
@@ -132,5 +139,6 @@ export const httpPlatform: Platform = {
   chartSources: { url: true, repo: true, git: true, upload: true, folder: true },
   gitBlueprints: { list: listGitBlueprints, load: loadBlueprintText },
   secrets: { list: listSecrets, use: useSecret },
+  cluster,
   header: true,
 };

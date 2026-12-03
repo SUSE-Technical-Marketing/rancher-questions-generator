@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue';
-import { humanize, serializeProject, TEMPLATES, type RepositoryInfo, type ChartRef, type LoadedChart, type NewBlueprintOptions, type BlueprintValues } from '@rqg/core';
+import { humanize, parseBlueprintFile, serializeProject, TEMPLATES, type RepositoryInfo, type ChartRef, type LoadedChart, type NewBlueprintOptions, type BlueprintValues } from '@rqg/core';
 import { FormPreview, QuestionEditor, QuestionList, ValuesTree, linkedCopies, locate, sectionOf, stripIds } from '@rqg/ui';
 import SourcePanel from './SourcePanel.vue';
 import BlueprintSource, { type ImportOrigin } from './BlueprintSource.vue';
@@ -8,6 +8,7 @@ import BlueprintBar from './BlueprintBar.vue';
 import BlueprintDialog from './BlueprintDialog.vue';
 import ComponentPanel from './ComponentPanel.vue';
 import SetupPanel from './SetupPanel.vue';
+import InstallDialog from './InstallDialog.vue';
 import logo from './assets/suse-logo-dark.svg';
 import { usePlatform } from './platform';
 import { createStore } from './store';
@@ -312,6 +313,23 @@ function repoChanged(r: RepositoryInfo) {
   else say(`${r.name} no longer uses a picked Secret.`);
 }
 
+// Install the blueprint into the cluster where AI Factory runs.
+const installing = ref(false);
+const installInfo = computed(() => {
+  if (!installing.value) return undefined;
+  const yaml = store.blueprintYaml.value;
+  try {
+    const file = parseBlueprintFile(yaml);
+    const b = file.blueprints[0].blueprint;
+    return { yaml, name: b.metadata.name ?? '', displayName: b.spec.displayName, version: b.spec.version, skippedRepos: file.clusterRepos.length };
+  } catch {
+    return { yaml, name: '', displayName: '', version: '', skippedRepos: 0 };
+  }
+});
+function onInstalled(name: string, created: boolean) {
+  say(`${created ? 'Created' : 'Updated'} Blueprint ${name} in the cluster.`);
+}
+
 function removeChartFolder(name: string) {
   store.removeChartFolder(name);
   savedFolders.value = savedFolders.value.filter((f) => f.name !== name);
@@ -573,6 +591,15 @@ const sourceLabel = computed(() => {
             {{ blueprintFile ? `Save ${blueprintFile.name}` : 'Save blueprint as…' }}
           </button>
           <button v-if="canSaveFiles && blueprintFile" class="btn small" title="Save the blueprint to a new file" @click="saveBlueprint(true)">Save as…</button>
+          <button
+            v-if="platform.cluster"
+            class="btn small"
+            :disabled="!!loadingCount"
+            :title="loadingCount ? 'Wait for the charts to download' : 'Create or update this Blueprint in the cluster where AI Factory runs'"
+            @click="installing = true"
+          >
+            Install to cluster…
+          </button>
           <button class="btn small" :class="{ 'primary-on-dark': !blueprintFile }" :disabled="!!loadingCount" :title="loadingCount ? 'Wait for the charts to download' : ''" @click="downloadBlueprint">
             Download blueprint
           </button>
@@ -908,6 +935,18 @@ const sourceLabel = computed(() => {
       <span class="spacer" />
       <span v-if="version">Server {{ version }}</span>
     </footer>
+    <InstallDialog
+      v-if="installing && installInfo && platform.cluster"
+      :target="platform.cluster"
+      :yaml="installInfo.yaml"
+      :name="installInfo.name"
+      :display-name="installInfo.displayName"
+      :version="installInfo.version"
+      :skipped-repos="installInfo.skippedRepos"
+      :issues="store.blueprintIssues.value"
+      @installed="onInstalled"
+      @close="installing = false"
+    />
     <BlueprintDialog
       v-if="bpDialog"
       :mode="bpDialog"
