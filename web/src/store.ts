@@ -28,6 +28,7 @@ import {
   questionFor,
   serializeBlueprint,
   serializeProject,
+  flattenSubquestions,
   setupLabel,
   setupQuestions,
   splitSetupVariable,
@@ -312,7 +313,17 @@ export function createStore() {
     resetAnswers();
   }
 
-  /** In the setup form, new questions say which component they set ("ollama: Service Type"). */
+  /**
+   * In the setup form, new questions say which component they set ("ollama:
+   * Service Type") and have no subquestions (AI Factory always shows them).
+   */
+  function forSetup(qs: EditQuestion[]): EditQuestion[] {
+    if (state.bp?.active !== SETUP) return qs;
+    const flat = flattenSubquestions(qs).questions;
+    labelForSetup(flat);
+    return flat;
+  }
+
   function labelForSetup(qs: EditQuestion[]) {
     if (state.bp?.active !== SETUP) return;
     const names = componentNames();
@@ -341,12 +352,12 @@ export function createStore() {
 
   function addSuggestions() {
     const merged = mergeQuestions(plainQuestions.value, suggestQuestions(values.value, state.chart?.valuesSchema));
-    const added = merged.length - state.questions.length;
-    const fresh = withIds(merged.slice(state.questions.length));
-    labelForSetup(fresh);
+    const before = state.questions.length;
+    const fresh = forSetup(withIds(merged.slice(state.questions.length)));
     state.questions = [...state.questions, ...fresh];
+    const added = fresh.length;
     if (!state.questions.length) return 0;
-    if (added && added === state.questions.length) {
+    if (added && !before) {
       // Started from nothing: arrange like a fresh chart.
       state.sections = initialSections(state.questions, false);
       pinCommon(state.questions, state.sections[0]);
@@ -358,8 +369,7 @@ export function createStore() {
   function addTemplate(t: Template) {
     const have = used.value;
     const qs = applyTemplate(t, values.value).filter((q) => !have.has(q.variable));
-    const ids = withIds(qs);
-    labelForSetup(ids);
+    const ids = forSetup(withIds(qs));
     state.questions.push(...ids);
     if (ids[0]) state.selected = ids[0]._id;
     resetAnswers();
@@ -964,12 +974,16 @@ export function createStore() {
   const setupVariables = computed(() => new Set(allVariables(liveSetup()?.questions ?? [])));
   /** Setup questions whose label does not name their component. */
   const unlabeledSetup = computed(() => (state.bp?.active === SETUP ? withComponentLabels(plainQuestions.value, componentNames()).changed : 0));
+  /** Setup subquestions, which AI Factory always shows. */
+  const setupSubquestions = computed(() => (state.bp?.active === SETUP ? flattenSubquestions(plainQuestions.value).changed : 0));
 
-  /** Put the component name in front of every setup label that lacks it. */
-  function labelSetupQuestions() {
-    const before = unlabeledSetup.value;
-    labelForSetup(state.questions);
-    return before;
+  /** Fix the setup form: name components in labels, make subquestions show_if questions. */
+  function fixSetupQuestions() {
+    const fixed = { labels: unlabeledSetup.value, subquestions: setupSubquestions.value };
+    const flat = flattenSubquestions(state.questions).questions;
+    labelForSetup(flat);
+    state.questions = relink(flat);
+    return fixed;
   }
 
   /**
@@ -1137,7 +1151,8 @@ export function createStore() {
     loadComponent,
     setupVariables,
     unlabeledSetup,
-    labelSetupQuestions,
+    setupSubquestions,
+    fixSetupQuestions,
     addToSetup,
     folderNames,
     addChartFolder,

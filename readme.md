@@ -68,6 +68,26 @@ components:
 - **See the result:** the Install tab shows the `AIWorkload` an install with the preview answers creates, with only
   the answers that differ from the blueprint values, as AI Factory saves them.
 
+### Try a blueprint in AI Factory
+
+AI Factory runs on Rancher's `local` cluster, where Blueprints are cluster-scoped (no namespace). With a kubeconfig for
+any cluster in that Rancher, reach `local` through Rancher's proxy:
+
+```bash
+LOCAL=https://<rancher-host>/k8s/clusters/local
+
+kubectl --server $LOCAL apply --dry-run=server -f my-blueprint-1-0-0.yaml   # check against the Blueprint schema
+kubectl --server $LOCAL apply -f my-blueprint-1-0-0.yaml
+kubectl --server $LOCAL get blueprints.ai-factory.suse.com
+```
+
+It then appears under **AI Factory → Blueprints** and installs through the wizard. Remove it with
+`kubectl --server $LOCAL delete blueprint.ai-factory.suse.com <name>`.
+
+- Give it a new `metadata.name`: `apply` overwrites a Blueprint with the same name, including the bundled ones. The
+  generator names Blueprints `<slug>-<version>` from the display name and version (Blueprint details, ✎).
+- Each component's `chartRepo` must be a `ClusterRepo` on `local` (`kubectl --server $LOCAL get clusterrepos`).
+
 ## Install with Helm
 
 ```bash

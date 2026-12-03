@@ -83,6 +83,12 @@ const parents = computed(() =>
   state.questions.filter((q) => q._id !== state.selected).map((q) => ({ id: q._id, label: `${q.label || q.variable} (${q.variable})` })),
 );
 const plain = computed(() => stripIds(state.questions));
+/** The selected question, for the preview to show: its variable and the section it is in. */
+const previewFocus = computed(() => {
+  const q = selectedQ.value;
+  if (!q?.variable) return undefined;
+  return { variable: q.variable, group: sectionOf(selected.value?.parent ?? q) };
+});
 
 // The chart folder questions.yaml is saved into (Chrome/Edge only), remembered across reloads.
 const chartFolder = shallowRef<ChartDirHandle>();
@@ -325,9 +331,13 @@ function toSetup(id?: string) {
   if (!n) say('Those questions are already in the Blueprint setup form.');
   else say(`Added ${n} question${n === 1 ? '' : 's'} from ${comp} to the Blueprint setup form. Subquestions became questions with show_if.`);
 }
-function labelSetup() {
-  const n = store.labelSetupQuestions();
-  say(`Put the component name in front of ${n} label${n === 1 ? '' : 's'}. Undo with Ctrl/⌘+Z.`);
+function fixSetup() {
+  const f = store.fixSetupQuestions();
+  const parts = [
+    f.labels ? `named the component in ${f.labels} label${f.labels === 1 ? '' : 's'}` : '',
+    f.subquestions ? `made ${f.subquestions} subquestion${f.subquestions === 1 ? '' : 's'} questions with show_if` : '',
+  ].filter(Boolean);
+  say(`${parts.join(' and ').replace(/^./, (c) => c.toUpperCase())}. Undo with Ctrl/⌘+Z.`);
 }
 
 function selectComponent(i: number) {
@@ -745,12 +755,18 @@ const sourceLabel = computed(() => {
               <span>YAML only: the blueprint embeds an empty questions list<template v-if="plain.length">, so these questions are not saved</template>.</span>
               <button v-if="plain.length" class="btn small" @click="setMode('blueprint')">Use these questions</button>
             </div>
-            <div v-if="store.isSetup.value && store.unlabeledSetup.value" class="banner mode-banner">
+            <div v-if="store.isSetup.value && (store.unlabeledSetup.value || store.setupSubquestions.value)" class="banner mode-banner">
               <span>
-                {{ store.unlabeledSetup.value }} label{{ store.unlabeledSetup.value === 1 ? ' does' : 's do' }} not say which component
-                {{ store.unlabeledSetup.value === 1 ? 'it sets' : 'they set' }}, so people see several “Service Type” fields.
+                <template v-if="store.unlabeledSetup.value">
+                  {{ store.unlabeledSetup.value }} label{{ store.unlabeledSetup.value === 1 ? ' does' : 's do' }} not say which component
+                  {{ store.unlabeledSetup.value === 1 ? 'it sets' : 'they set' }}.
+                </template>
+                <template v-if="store.setupSubquestions.value">
+                  {{ store.setupSubquestions.value }} subquestion{{ store.setupSubquestions.value === 1 ? '' : 's' }} would always show: AI Factory
+                  ignores show_subquestion_if in this form.
+                </template>
               </span>
-              <button class="btn small primary" @click="labelSetup">Add component names</button>
+              <button class="btn small primary" @click="fixSetup">Fix {{ store.unlabeledSetup.value && store.setupSubquestions.value ? 'both' : 'it' }}</button>
             </div>
             <p v-if="errorCount || warningCount" class="issue-summary">
               <span v-if="errorCount" class="err">{{ errorCount }} error{{ errorCount === 1 ? '' : 's' }}</span>
@@ -838,7 +854,14 @@ const sourceLabel = computed(() => {
                 <button class="btn small" @click="store.resetAnswers">Reset answers</button>
               </div>
               <p v-if="isBlueprint && store.activeComponent.value?.mode === 'yaml'" class="muted empty">YAML only: no form is shown for this component.</p>
-              <FormPreview v-else v-model:answers="state.answers" :questions="plain" :values="store.values.value.data" :defaults-label="isBlueprint ? 'blueprint' : 'chart'" />
+              <FormPreview
+                v-else
+                v-model:answers="state.answers"
+                :questions="plain"
+                :values="store.values.value.data"
+                :defaults-label="isBlueprint ? 'blueprint' : 'chart'"
+                :focus="previewFocus"
+              />
             </template>
             <template v-else-if="rightTab === 'yaml' && isBlueprint">
               <ul v-if="store.blueprintIssues.value.length" class="bp-issues">
