@@ -46,16 +46,40 @@ questions:
         label: TLS Secret
         description: Existing TLS Secret. Defaults to <release>-tls.
         type: string
+  - variable: secretPicker.enabled
+    label: Pick Credential Secrets in the UI
+    description: Let people choose a Kubernetes Secret (such as an image pull Secret) for a repository's credentials. The server reads Secrets in its own namespace and the namespaces below; only names reach the browser.
+    type: boolean
+    default: true
+    group: Repositories
+    show_subquestion_if: true
+    subquestions:
+      - variable: secretPicker.namespaces
+        label: Also Read Secrets In
+        description: Optional, comma-separated namespaces that hold pull Secrets (for example where AI Factory workloads run). Every Secret in them becomes readable by this server.
+        type: string
   - variable: credentials.application-collection.existingSecret
     label: Application Collection Secret
-    description: Secret with "username" and "password" keys for SUSE Application Collection. It may be created after install.
+    description: Secret in this namespace for SUSE Application Collection (dp.apps.rancher.io), with "username" and "password" (access token) keys, or an image pull Secret. It may be created after install.
     type: string
     default: application-collection
     group: Repositories
-  - variable: config.allowedHosts[0]
-    label: Restrict Downloads to Host
-    description: Optional. When set, the server only fetches charts from this host and its subdomains.
-    type: hostname
+  - variable: credentials.suse-ai-registry.existingSecret
+    label: SUSE AI registry Secret
+    description: Secret in this namespace for registry.suse.com (SUSE Customer Center credentials), with "username" and "password" keys, or an image pull Secret. Used for the SUSE AI charts that AI Factory blueprints use.
+    type: string
+    default: suse-ai-registry
+    group: Repositories
+  - variable: credentials.ngc.existingSecret
+    label: NVIDIA NGC Secret
+    description: Secret with username "$oauthtoken" and an NGC API key as password, for gated NVIDIA charts. Public NGC charts work without it.
+    type: string
+    default: ngc
+    group: Repositories
+  - variable: config.allowedHosts
+    label: Restrict Downloads to Hosts
+    description: Optional, comma-separated host names. When set, the server only fetches charts from these hosts and their subdomains.
+    type: string
     group: Repositories
   - variable: config.maxDownloadMB
     label: Maximum Chart Size (MB)

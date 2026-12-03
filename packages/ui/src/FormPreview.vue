@@ -4,7 +4,7 @@ import { stringify } from 'yaml';
 import { answersToValues, evalShowIf, subquestionsVisible, type Answers, type Question } from '@rqg/core';
 import { groupsOf } from './model';
 
-const props = defineProps<{ questions: Question[]; values: Record<string, unknown>; storageClasses?: string[] }>();
+const props = defineProps<{ questions: Question[]; values: Record<string, unknown>; storageClasses?: string[]; /** What the values are, e.g. "chart" or "blueprint". */ defaultsLabel?: string }>();
 const answers = defineModel<Answers>('answers', { required: true });
 
 const groups = computed(() => groupsOf(props.questions));
@@ -22,7 +22,7 @@ const inTab = computed(() => props.questions.filter((q) => (q.group || 'General'
 const overrides = computed(() => answersToValues(props.questions, answers.value, props.values));
 const overridesYaml = computed(() => {
   const o = overrides.value;
-  return Object.keys(o).length ? stringify(o, { lineWidth: 0 }) : '# No changes from the chart defaults';
+  return Object.keys(o).length ? stringify(o, { lineWidth: 0 }) : `# No changes from the ${props.defaultsLabel ?? 'chart'} defaults`;
 });
 
 function set(q: Question, v: string | boolean) {

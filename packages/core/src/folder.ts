@@ -3,6 +3,7 @@
  * file source: the File System Access API or an <input webkitdirectory>.
  */
 import { parse } from 'yaml';
+import { parseBlueprintFile } from './blueprint';
 import type { ChartMetadata, GitChart, LoadedChart } from './types';
 
 /** A file inside the chosen folder; `path` is relative to the folder, with "/" separators. */
@@ -85,6 +86,81 @@ export async function chartFromFolder(files: Map<string, FolderFile>, dir: strin
     appReadme: await read(pick(files, dir, 'app-readme.md')),
     readme: await read(pick(files, dir, 'readme.md')),
   };
+}
+
+// Blueprints ---------------------------------------------------------------
+
+/** YAML files in a chart folder that are never blueprints. */
+const NOT_BLUEPRINTS = /^(chart|questions|values[^/]*|images-lock|requirements|kustomization)\.ya?ml$/i;
+export const MAX_BLUEPRINT_FILE = 2 << 20;
+
+/** Whether a file might be a blueprint: any YAML outside chart templates and skipped directories. */
+export function isBlueprintCandidate(path: string): boolean {
+  const segs = path.split('/');
+  if (segs.some((seg) => SKIP_DIRS.has(seg) || seg === 'templates' || seg === 'crds')) return false;
+  const base = segs[segs.length - 1];
+  return /\.ya?ml$/i.test(base) && !NOT_BLUEPRINTS.test(base);
+}
+
+/** Files to read from a folder that may hold blueprints and charts. */
+export const isBlueprintFolderFile = (path: string) => isChartFile(path) || isBlueprintCandidate(path);
+
+/** A blueprint found in a local folder (the same shape the server lists for Git). */
+export interface FolderBlueprint {
+  path: string;
+  name?: string;
+  displayName: string;
+  version: string;
+  description?: string;
+  source?: string;
+  charts: string[];
+  /** How many components embed questions. */
+  questions: number;
+}
+
+/** Every Blueprint in the folder. Files that are not blueprints, or are invalid, are skipped. */
+export async function listFolderBlueprints(files: Map<string, FolderFile>): Promise<FolderBlueprint[]> {
+  const out: FolderBlueprint[] = [];
+  for (const [path, f] of files) {
+    if (!isBlueprintCandidate(path) || f.size > MAX_BLUEPRINT_FILE) continue;
+    const text = await f.text();
+    if (!/^kind:\s*["']?Blueprint["']?\s*$/m.test(text)) continue;
+    try {
+      for (const { blueprint: b } of parseBlueprintFile(text).blueprints) {
+        out.push({
+          path,
+          name: b.metadata.name,
+          displayName: b.spec.displayName || b.metadata.name || path,
+          version: b.spec.version,
+          description: b.spec.description,
+          source: b.spec.source,
+          charts: b.spec.components.map((c) => (c.chartVersion ? `${c.chartName} ${c.chartVersion}` : c.chartName)),
+          questions: b.spec.components.filter((c) => c.questions).length,
+        });
+      }
+    } catch {
+      /* not a valid blueprint */
+    }
+  }
+  return out.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.path.localeCompare(b.path));
+}
+
+/**
+ * The chart directory for a component: the same name and version, or undefined.
+ * `versions` lists the versions of that chart the folder has, for messages.
+ */
+export async function findFolderChart(
+  files: Map<string, FolderFile>,
+  name: string,
+  version: string | undefined,
+): Promise<{ path?: string; versions: string[] }> {
+  const versions: string[] = [];
+  for (const c of await listFolderCharts(files)) {
+    if (c.name !== name) continue;
+    if (!version || c.version === version) return { path: c.path, versions: [c.version] };
+    versions.push(c.version);
+  }
+  return { versions };
 }
 
 /** Summaries of every chart in the folder, for a picker. Unreadable charts are skipped. */

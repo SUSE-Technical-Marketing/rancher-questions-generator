@@ -1,28 +1,51 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import { serializeProject, TEMPLATES, type ChartRef, type LoadedChart } from '@rqg/core';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue';
+import { humanize, serializeProject, TEMPLATES, type RepositoryInfo, type ChartRef, type LoadedChart, type NewBlueprintOptions, type BlueprintValues } from '@rqg/core';
 import { FormPreview, QuestionEditor, QuestionList, ValuesTree, linkedCopies, locate, sectionOf, stripIds } from '@rqg/ui';
 import SourcePanel from './SourcePanel.vue';
+import BlueprintSource, { type ImportOrigin } from './BlueprintSource.vue';
+import BlueprintBar from './BlueprintBar.vue';
+import BlueprintDialog from './BlueprintDialog.vue';
+import ComponentPanel from './ComponentPanel.vue';
+import SetupPanel from './SetupPanel.vue';
 import logo from './assets/suse-logo-dark.svg';
-import { serverVersion } from './api';
+import { httpSource, serverVersion } from './api';
 import { createStore } from './store';
 import {
+  canSaveFiles,
   canWriteFolders,
   chartDir,
+  chooseSaveFile,
   ensureWritable,
   existingQuestionsFile,
   pickFolder,
+  recallBlueprintHandles,
   recallChartDir,
+  rememberBlueprintHandles,
   rememberChartDir,
   writeQuestions,
+  writeYamlFile,
   type ChartDirHandle,
+  type PickedFolder,
+  type YamlFileHandle,
 } from './localFolder';
 
 const store = createStore();
 const { state } = store;
 
-const rightTab = ref<'edit' | 'preview' | 'yaml'>('edit');
-const sourceOpen = ref(!state.chart);
+type RightTab = 'edit' | 'preview' | 'yaml' | 'workload';
+const rightTab = ref<RightTab>('edit');
+const sourceOpen = ref(!state.chart && !state.bp);
+/** What the load card loads: a single chart or an AI Factory blueprint. */
+const loadKind = ref<'chart' | 'blueprint'>('chart');
+/** Adding a chart as a new blueprint component. */
+const adding = ref(false);
+const bpDialog = ref<'create' | 'edit'>();
+const blueprintFile = shallowRef<YamlFileHandle>();
+const repoInfos = ref<RepositoryInfo[]>([]);
+const repoNames = computed(() => repoInfos.value.map((r) => r.name));
+const bpSource = ref<InstanceType<typeof BlueprintSource>>();
+const isBlueprint = computed(() => !!state.bp);
 const toast = ref('');
 const version = ref<string>();
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -65,12 +88,42 @@ const plain = computed(() => stripIds(state.questions));
 const chartFolder = shallowRef<ChartDirHandle>();
 const confirmReplace = ref<string>();
 const fromFolder = computed(() => state.source?.kind === 'folder');
-const folderLabel = computed(() => (state.source?.kind === 'folder' ? [state.source.folder, state.source.path].filter(Boolean).join('/') : ''));
+/** The blueprint component in the editor was read from a local chart folder. */
+const localComp = computed(() => (state.bp && !store.isSetup.value ? store.activeComponent.value?.local : undefined));
+const folderLabel = computed(() => {
+  if (state.bp) return localComp.value ? [localComp.value.folder, localComp.value.path].filter(Boolean).join('/') : '';
+  return state.source?.kind === 'folder' ? [state.source.folder, state.source.path].filter(Boolean).join('/') : '';
+});
+
+// Folders remembered from before a reload (their files are not read again; they are only written to).
+const savedFolders = shallowRef<{ name: string; root: ChartDirHandle }[]>([]);
+function persistHandles() {
+  const bp = state.bp;
+  if (!bp) return void rememberBlueprintHandles(undefined);
+  const folders = [...store.folderRoots()];
+  for (const f of savedFolders.value) if (!folders.some((x) => x.name === f.name)) folders.push(f);
+  void rememberBlueprintHandles({ origin: bp.origin ?? '', file: blueprintFile.value, folders });
+}
+const anyFolderRoot = () => store.folderRoots()[0]?.root ?? savedFolders.value[0]?.root;
+
+/** The active blueprint component's chart directory; asks for the folder again only if it was never remembered. */
+async function componentChartDir(): Promise<ChartDirHandle | undefined> {
+  const loc = localComp.value!;
+  const root = store.folderFor(loc.folder)?.root ?? savedFolders.value.find((f) => f.name === loc.folder)?.root;
+  if (root) return chartDir(root, loc.path);
+  const picked = await pickFolder('charts');
+  if (!picked?.root) return undefined;
+  if (picked.name === loc.folder) return chartDir(picked.root, loc.path);
+  if (picked.files.has('Chart.yaml')) return picked.root;
+  say(`Choose the ${loc.folder} folder, or the folder that contains ${store.activeComponent.value?.spec.chartName}'s Chart.yaml.`);
+  return undefined;
+}
 
 async function saveToFolder(confirmed = false) {
   confirmReplace.value = undefined;
   try {
-    let dir = chartFolder.value;
+    let dir = state.bp ? await componentChartDir() : chartFolder.value;
+    if (state.bp && !dir) return;
     if (!dir) {
       // Lost after a reload without stored access: ask for the chart folder again.
       const picked = await pickFolder();
@@ -93,15 +146,34 @@ async function saveToFolder(confirmed = false) {
       confirmReplace.value = existing;
       return;
     }
-    const name = await writeQuestions(dir, store.yaml.value);
-    if (state.chart) state.chart.questionsYaml = store.yaml.value;
-    say(`Saved ${name} to ${folderLabel.value || dir.name}.`);
+    const text = store.yaml.value;
+    const name = await writeQuestions(dir, text);
+    if (state.bp) {
+      const embedded = store.activeComponent.value?.mode === 'blueprint';
+      store.chartQuestionsSaved(text);
+      const still = store.activeComponent.value?.mode === 'blueprint';
+      say(`Saved ${name} to ${folderLabel.value || dir.name}.${embedded && still ? ' The blueprint still embeds these questions too.' : ''}`);
+    } else {
+      if (state.chart) state.chart.questionsYaml = text;
+      say(`Saved ${name} to ${folderLabel.value || dir.name}.`);
+    }
   } catch (e) {
     say(`Could not save to the folder: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
 function onLoaded(chart: LoadedChart, ref: ChartRef, dir?: ChartDirHandle) {
+  if (adding.value && state.bp) {
+    try {
+      store.addComponent(chart, ref);
+      adding.value = false;
+      const s = store.activeComponent.value!;
+      say(s.spec.chartRepo ? `Added ${chart.metadata.name} to the blueprint.` : `Added ${chart.metadata.name}. Set its ClusterRepo name in Chart source.`);
+    } catch (e) {
+      say(e instanceof Error ? e.message : String(e));
+    }
+    return;
+  }
   chartFolder.value = dir;
   confirmReplace.value = undefined;
   void rememberChartDir(dir);
@@ -123,13 +195,157 @@ const fileBase = computed(() => (state.name || 'project').replace(/[^\w.-]+/g, '
 const saveProject = () => download(`${fileBase.value}.rqg.json`, serializeProject(store.toProject()), 'application/json');
 const downloadYaml = () => download('questions.yaml', store.yaml.value, 'application/yaml');
 
-async function copyYaml() {
+async function copy(text: string, what: string) {
   try {
-    await navigator.clipboard.writeText(store.yaml.value);
-    say('questions.yaml copied to the clipboard.');
+    await navigator.clipboard.writeText(text);
+    say(`${what} copied to the clipboard.`);
   } catch {
     say('Copy failed: your browser blocked clipboard access.');
   }
+}
+const copyYaml = () => copy(store.yaml.value, 'questions.yaml');
+
+// Blueprints ------------------------------------------------------------------
+
+const bpErrors = computed(() => store.blueprintIssues.value.filter((i) => i.level === 'error'));
+const loadingCount = computed(() => state.bp?.components.filter((c) => c.status === 'loading').length ?? 0);
+
+function onImported(text: string, origin: ImportOrigin, handle?: YamlFileHandle, folder?: PickedFolder) {
+  try {
+    const r = store.importBlueprint(text, origin, 0, folder);
+    blueprintFile.value = handle;
+    savedFolders.value = [];
+    persistHandles();
+    chartFolder.value = undefined;
+    sourceOpen.value = false;
+    adding.value = false;
+    rightTab.value = 'edit';
+    const extra = r.blueprints > 1 ? ` The file has ${r.blueprints} blueprints; this is the first.` : '';
+    const where = folder ? ` from ${folder.name} where it has them` : '';
+    say(`Imported ${state.bp!.blueprint.spec.displayName}. Loading ${r.components} chart${r.components === 1 ? '' : 's'}${where}…${extra}`);
+  } catch (e) {
+    bpSource.value?.setError(e instanceof Error ? e.message : String(e));
+  }
+}
+
+function warnIfInvalid(action: string) {
+  if (bpErrors.value.length) say(`${action}, but fix this first: ${bpErrors.value[0].message}`);
+  else say(`${action}.`);
+}
+
+function downloadBlueprint() {
+  download(store.blueprintFileName.value, store.blueprintYaml.value, 'application/yaml');
+  warnIfInvalid(`Downloaded ${store.blueprintFileName.value}`);
+}
+
+/** Save into the opened file, or ask where to save (Chrome, Edge). */
+async function saveBlueprint(saveAs = false) {
+  try {
+    let handle = saveAs ? undefined : blueprintFile.value;
+    if (!handle) {
+      handle = await chooseSaveFile(store.blueprintFileName.value, blueprintFile.value ?? anyFolderRoot());
+      if (!handle) return;
+    }
+    const text = store.blueprintYaml.value;
+    await writeYamlFile(handle, text);
+    blueprintFile.value = handle;
+    persistHandles();
+    store.markSaved(text, handle.name);
+    warnIfInvalid(`Saved ${handle.name}`);
+  } catch (e) {
+    say(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+const createInitial = computed<NewBlueprintOptions & { chartRepo?: string }>(() => {
+  const m = state.chart?.metadata;
+  return {
+    displayName: humanize(m?.name ?? 'My blueprint'),
+    version: '1.0.0',
+    description: m?.description ?? '',
+    source: 'Custom',
+    icon: m?.icon?.startsWith('https://') ? m.icon : '',
+    chartRepo: state.source?.kind === 'repo' ? state.source.repository ?? '' : '',
+  };
+});
+const editInitial = computed<NewBlueprintOptions>(() => {
+  const s = state.bp!.blueprint.spec;
+  return { displayName: s.displayName, version: s.version, description: s.description, source: s.source as NewBlueprintOptions['source'], icon: s.icon };
+});
+
+function submitBlueprint(opts: NewBlueprintOptions & { chartRepo: string; values: BlueprintValues }) {
+  if (bpDialog.value === 'create') {
+    store.createBlueprint(opts);
+    blueprintFile.value = undefined;
+    rightTab.value = 'yaml';
+    say(`Created the ${opts.displayName} blueprint. Add more charts with “+ Add chart”.`);
+  } else {
+    store.updateBlueprint(opts);
+  }
+  bpDialog.value = undefined;
+}
+
+function addChart() {
+  adding.value = true;
+  loadKind.value = 'chart';
+}
+
+async function addChartFolder(folder: PickedFolder) {
+  const n = await store.addChartFolder(folder);
+  persistHandles();
+  say(n ? `Using ${n} chart${n === 1 ? '' : 's'} from ${folder.name}.` : `${folder.name} has none of this blueprint's charts (same name and version). It stays in the list for charts you add.`);
+}
+
+/** A repository got credentials (a picked Secret): download the charts that failed for it again. */
+function repoChanged(r: RepositoryInfo) {
+  repoInfos.value = repoInfos.value.map((x) => (x.name === r.name ? r : x));
+  const retry = state.bp?.components.filter((c) => c.status === 'error' && c.spec.chartRepo === r.name && !c.repositoryUrl) ?? [];
+  for (const c of retry) void store.loadComponent(c);
+  if (r.secretRef) say(`${r.name} now uses Secret ${r.secretRef.namespace}/${r.secretRef.name}.${retry.length ? ` Downloading ${retry.length} chart${retry.length === 1 ? '' : 's'} again…` : ''}`);
+  else say(`${r.name} no longer uses a picked Secret.`);
+}
+
+function removeChartFolder(name: string) {
+  store.removeChartFolder(name);
+  savedFolders.value = savedFolders.value.filter((f) => f.name !== name);
+  persistHandles();
+}
+
+// Blueprint setup form: copy component questions into it, name components in labels.
+const setupTarget = computed(() =>
+  state.bp && !store.isSetup.value && store.activeComponent.value ? { prefix: store.activeComponent.value.spec.chartName, has: store.setupVariables.value } : undefined,
+);
+const notInSetup = computed(() => {
+  const t = setupTarget.value;
+  return t ? plain.value.filter((q) => q.variable && !t.has.has(`${t.prefix}.${q.variable}`)).length : 0;
+});
+function toSetup(id?: string) {
+  const comp = store.activeComponent.value?.spec.chartName;
+  const n = store.addToSetup(id ? [id] : undefined);
+  if (!n) say('Those questions are already in the Blueprint setup form.');
+  else say(`Added ${n} question${n === 1 ? '' : 's'} from ${comp} to the Blueprint setup form. Subquestions became questions with show_if.`);
+}
+function labelSetup() {
+  const n = store.labelSetupQuestions();
+  say(`Put the component name in front of ${n} label${n === 1 ? '' : 's'}. Undo with Ctrl/⌘+Z.`);
+}
+
+function selectComponent(i: number) {
+  adding.value = false;
+  store.selectComponent(i);
+}
+
+const activeIndex = computed(() => state.bp?.active ?? 0);
+const valueCount = computed(() => store.blueprintPaths.value.length);
+function setMode(mode: 'blueprint' | 'chart' | 'yaml') {
+  store.setMode(mode);
+  if (mode === 'chart' && state.questions.length && store.activeComponent.value?.chart?.questionsYaml !== undefined) {
+    say('AI Factory will use the chart’s own questions.yaml. Load them with “Load the chart’s own questions”.');
+  }
+}
+function chartQuestions() {
+  const n = store.useChartQuestions();
+  say(n ? `Loaded the chart’s ${n} questions.` : 'The chart has no questions.yaml.');
 }
 
 async function openFile(e: Event) {
@@ -144,7 +360,9 @@ async function openFile(e: Event) {
       say(`Imported ${state.questions.length} questions from ${file.name}.`);
     } else {
       store.openProject(text);
-      sourceOpen.value = !state.chart;
+      sourceOpen.value = !state.chart && !state.bp;
+      adding.value = false;
+      blueprintFile.value = undefined;
       say(`Opened ${state.name}.`);
     }
   } catch (err) {
@@ -154,7 +372,12 @@ async function openFile(e: Event) {
 
 function newSession() {
   store.newSession();
+  savedFolders.value = [];
+  void rememberBlueprintHandles(undefined);
   sourceOpen.value = true;
+  adding.value = false;
+  blueprintFile.value = undefined;
+  rightTab.value = 'edit';
 }
 
 function suggest() {
@@ -180,15 +403,104 @@ function onKey(e: KeyboardEvent) {
     else store.undo();
   } else if (mod && e.key.toLowerCase() === 's') {
     e.preventDefault();
-    saveProject();
+    // A blueprint opened from a file saves back into it.
+    if (state.bp && blueprintFile.value) void saveBlueprint();
+    else saveProject();
   }
 }
 onMounted(async () => {
   window.addEventListener('keydown', onKey);
-  if (fromFolder.value && canWriteFolders) chartFolder.value = await recallChartDir();
+  window.addEventListener('resize', fitCols);
+  fitCols();
+  if (fromFolder.value && canWriteFolders && !state.bp) chartFolder.value = await recallChartDir();
+  if (state.bp && canWriteFolders) {
+    const h = await recallBlueprintHandles();
+    if (h && h.origin === (state.bp.origin ?? '')) {
+      blueprintFile.value = h.file;
+      savedFolders.value = h.folders;
+    }
+  }
   version.value = await serverVersion();
+  repoInfos.value = await httpSource.listRepositories().catch(() => []);
 });
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey);
+  window.removeEventListener('resize', fitCols);
+});
+
+// Resizable columns ------------------------------------------------------------
+
+const COLS_KEY = 'rqg.columns.v1';
+const DEFAULT_COLS = { left: 320, right: 420 };
+const MIN_SIDE = 240;
+const MIN_MIDDLE = 320;
+function readCols() {
+  try {
+    const c = JSON.parse(localStorage.getItem(COLS_KEY) ?? 'null') as typeof DEFAULT_COLS | null;
+    if (c && Number.isFinite(c.left) && Number.isFinite(c.right)) return { left: c.left, right: c.right };
+  } catch {
+    /* storage unavailable */
+  }
+  return { ...DEFAULT_COLS };
+}
+const cols = reactive(readCols());
+const columnsEl = ref<HTMLElement>();
+const resizing = ref<'left' | 'right'>();
+const columnStyle = computed(() => ({ '--col-left': `${cols.left}px`, '--col-right': `${cols.right}px` }));
+
+/** Keep both side columns and the middle at least their minimum width. */
+function setCol(side: 'left' | 'right', width: number) {
+  const total = columnsEl.value?.clientWidth ?? window.innerWidth;
+  const other = side === 'left' ? cols.right : cols.left;
+  const max = Math.max(MIN_SIDE, total - other - MIN_MIDDLE - 48);
+  cols[side] = Math.round(Math.min(max, Math.max(MIN_SIDE, width)));
+}
+function saveCols() {
+  try {
+    localStorage.setItem(COLS_KEY, JSON.stringify(cols));
+  } catch {
+    /* storage unavailable: widths last for this page */
+  }
+}
+function startResize(side: 'left' | 'right', e: PointerEvent) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const handle = e.currentTarget as HTMLElement;
+  handle.setPointerCapture(e.pointerId);
+  const startX = e.clientX;
+  const startW = cols[side];
+  resizing.value = side;
+  const move = (ev: PointerEvent) => setCol(side, side === 'left' ? startW + ev.clientX - startX : startW - (ev.clientX - startX));
+  const end = () => {
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('pointercancel', end);
+    resizing.value = undefined;
+    saveCols();
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+}
+function resizeKey(side: 'left' | 'right', e: KeyboardEvent) {
+  const step = e.shiftKey ? 64 : 16;
+  const grow = side === 'left' ? 1 : -1;
+  if (e.key === 'ArrowLeft') setCol(side, cols[side] - step * grow);
+  else if (e.key === 'ArrowRight') setCol(side, cols[side] + step * grow);
+  else if (e.key === 'Home') cols[side] = DEFAULT_COLS[side];
+  else return;
+  e.preventDefault();
+  saveCols();
+}
+function resetCol(side: 'left' | 'right') {
+  cols[side] = DEFAULT_COLS[side];
+  saveCols();
+}
+// The window got narrower: keep the middle column usable.
+function fitCols() {
+  setCol('left', cols.left);
+  setCol('right', cols.right);
+}
 
 const sourceLabel = computed(() => {
   const s = state.source;
@@ -221,23 +533,54 @@ const sourceLabel = computed(() => {
           Open project…
           <input type="file" accept=".json,.yaml,.yml" class="sr-only" @change="openFile" />
         </label>
-        <button class="btn small" title="Save project file (Ctrl/⌘+S)" @click="saveProject">Save</button>
+        <button class="btn small" :title="state.bp && blueprintFile ? 'Download a project file (.rqg.json) with your editing state' : 'Download a project file (.rqg.json) (Ctrl/⌘+S)'" @click="saveProject">
+          Save project
+        </button>
         <span class="sep" />
         <button class="btn small" :disabled="!store.canUndo.value" title="Undo (Ctrl/⌘+Z)" @click="store.undo">Undo</button>
         <button class="btn small" :disabled="!store.canRedo.value" title="Redo (Ctrl/⌘+Shift+Z)" @click="store.redo">Redo</button>
         <span class="sep" />
-        <button
-          v-if="fromFolder && canWriteFolders"
-          class="btn small primary-on-dark"
-          :disabled="!state.questions.length"
-          :title="`Write questions.yaml into ${folderLabel}`"
-          @click="saveToFolder()"
-        >
-          Save to chart folder
-        </button>
-        <button class="btn small" :class="{ 'primary-on-dark': !(fromFolder && canWriteFolders) }" :disabled="!state.questions.length" @click="downloadYaml">
-          Download questions.yaml
-        </button>
+        <template v-if="isBlueprint">
+          <button
+            v-if="localComp && canWriteFolders"
+            class="btn small"
+            :disabled="!plain.length || store.activeComponent.value?.mode === 'yaml'"
+            :title="`Write the questions shown here into ${folderLabel}/questions.yaml`"
+            @click="saveToFolder()"
+          >
+            Save to chart folder
+          </button>
+          <button
+            v-if="canSaveFiles"
+            class="btn small"
+            :class="{ 'primary-on-dark': blueprintFile }"
+            :title="blueprintFile ? `Save into ${blueprintFile.name} (Ctrl/⌘+S)` : 'Choose a file to save the blueprint to'"
+            @click="saveBlueprint()"
+          >
+            {{ blueprintFile ? `Save ${blueprintFile.name}` : 'Save blueprint as…' }}
+          </button>
+          <button v-if="canSaveFiles && blueprintFile" class="btn small" title="Save the blueprint to a new file" @click="saveBlueprint(true)">Save as…</button>
+          <button class="btn small" :class="{ 'primary-on-dark': !blueprintFile }" :disabled="!!loadingCount" :title="loadingCount ? 'Wait for the charts to download' : ''" @click="downloadBlueprint">
+            Download blueprint
+          </button>
+        </template>
+        <template v-else>
+          <button v-if="state.chart" class="btn small" title="Make a SUSE AI Factory Blueprint from this chart and its questions" @click="bpDialog = 'create'">
+            Create blueprint
+          </button>
+          <button
+            v-if="fromFolder && canWriteFolders"
+            class="btn small primary-on-dark"
+            :disabled="!state.questions.length"
+            :title="`Write questions.yaml into ${folderLabel}`"
+            @click="saveToFolder()"
+          >
+            Save to chart folder
+          </button>
+          <button class="btn small" :class="{ 'primary-on-dark': !(fromFolder && canWriteFolders) }" :disabled="!state.questions.length" @click="downloadYaml">
+            Download questions.yaml
+          </button>
+        </template>
       </nav>
     </header>
 
@@ -250,10 +593,54 @@ const sourceLabel = computed(() => {
       <button class="btn small" @click="confirmReplace = undefined">Cancel</button>
     </div>
 
-    <main class="columns">
+    <BlueprintBar
+      v-if="state.bp"
+      :bp="state.bp"
+      :active-count="plain.length"
+      :setup-count="store.setupCount.value"
+      :setup-issues="store.setupIssues.value"
+      :component-issues="store.componentIssues.value"
+      :blueprint-issues="store.blueprintIssues.value"
+      @select="selectComponent"
+      @add="addChart"
+      @details="bpDialog = 'edit'"
+    />
+
+    <main ref="columnsEl" class="columns" :class="{ resizing }" :style="columnStyle">
       <aside class="col left" aria-label="Chart">
         <div class="card">
-          <div v-if="state.chart && !sourceOpen" class="chart-summary">
+          <!-- Blueprint: add a chart as a component -->
+          <template v-if="state.bp && adding">
+            <h2>Add a chart to {{ state.bp.blueprint.spec.displayName || 'the blueprint' }}</h2>
+            <SourcePanel @loaded="onLoaded" />
+            <button class="btn small cancel" @click="adding = false">Cancel</button>
+          </template>
+          <!-- Blueprint: the shared setup form -->
+          <SetupPanel v-else-if="state.bp && store.isSetup.value" :bp="state.bp" :count="plain.length" @select="selectComponent" />
+          <!-- Blueprint: the active component -->
+          <ComponentPanel
+            v-else-if="state.bp && store.activeComponent.value"
+            :key="activeIndex"
+            :comp="store.activeComponent.value"
+            :index="activeIndex"
+            :total="state.bp.components.length"
+            :repo-names="repoNames"
+            :value-count="valueCount"
+            :folders="store.folderNames.value"
+            :repo="repoInfos.find((r) => r.name === store.activeComponent.value?.spec.chartRepo)"
+            @repo-changed="repoChanged"
+            @add-folder="addChartFolder"
+            @remove-folder="removeChartFolder"
+            @source="(p) => store.setComponentSource(activeIndex, p)"
+            @mode="setMode"
+            @values="(v) => store.setComponentValues(activeIndex, v)"
+            @retry="store.loadComponent(store.activeComponent.value!)"
+            @move="(d) => store.moveComponent(activeIndex, d)"
+            @remove="store.removeComponent(activeIndex)"
+            @chart-questions="chartQuestions"
+          />
+          <!-- Single chart -->
+          <div v-else-if="state.chart && !sourceOpen" class="chart-summary">
             <img v-if="state.chart.metadata.icon" :src="state.chart.metadata.icon" alt="" class="icon" referrerpolicy="no-referrer" />
             <div class="meta">
               <strong>{{ state.chart.metadata.name }}</strong>
@@ -263,71 +650,164 @@ const sourceLabel = computed(() => {
             <button class="btn small" @click="sourceOpen = true">Change</button>
           </div>
           <template v-else>
-            <h2>Load a chart</h2>
-            <SourcePanel @loaded="onLoaded" />
+            <div class="load-kind" role="radiogroup" aria-label="What to load">
+              <button role="radio" :aria-checked="loadKind === 'chart'" :class="{ on: loadKind === 'chart' }" @click="loadKind = 'chart'">
+                <strong>Helm chart</strong>
+                <span>Write a questions.yaml</span>
+              </button>
+              <button role="radio" :aria-checked="loadKind === 'blueprint'" :class="{ on: loadKind === 'blueprint' }" @click="loadKind = 'blueprint'">
+                <strong>AI Factory blueprint</strong>
+                <span>Questions for every component</span>
+              </button>
+            </div>
+            <SourcePanel v-if="loadKind === 'chart'" @loaded="onLoaded" />
+            <BlueprintSource v-else ref="bpSource" @imported="onImported" />
             <button v-if="state.chart" class="btn small cancel" @click="sourceOpen = false">Cancel</button>
           </template>
         </div>
-        <div v-if="state.chart" class="card grow">
+        <div v-if="state.chart && !adding" class="card grow">
           <h2>Values</h2>
           <p v-if="store.values.value.errors.length" class="error-box">values.yaml has errors: {{ store.values.value.errors[0] }}</p>
-          <ValuesTree :tree="store.values.value.tree" :used="store.used.value" @add="store.addPath" />
+          <ValuesTree :tree="store.values.value.tree" :used="store.used.value" :marked="store.blueprintPaths.value" marked-label="blueprint" @add="store.addPath" />
         </div>
       </aside>
 
+      <div
+        class="splitter"
+        :class="{ active: resizing === 'left' }"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the chart column"
+        :aria-valuenow="cols.left"
+        tabindex="0"
+        title="Drag to resize · double-click to reset"
+        @pointerdown="startResize('left', $event)"
+        @keydown="resizeKey('left', $event)"
+        @dblclick="resetCol('left')"
+      />
+
       <section class="col middle" aria-label="Questions">
         <div class="card grow">
-          <div class="toolbar">
-            <h2>Questions <span class="muted count">{{ plain.length }}</span></h2>
-            <div class="spacer" />
-            <button class="btn small" :disabled="!state.chart" @click="suggest">Suggest common questions</button>
-            <div class="menu">
-              <button class="btn small" :aria-expanded="templatesOpen" @click="templatesOpen = !templatesOpen">Quick add ▾</button>
-              <ul v-if="templatesOpen" class="menu-list" role="menu">
-                <li v-for="t in TEMPLATES" :key="t.id" role="none">
-                  <button role="menuitem" @click="addTemplate(t.id)">
-                    <strong>{{ t.name }}</strong>
-                    <span class="muted">{{ t.description }}</span>
-                  </button>
-                </li>
-              </ul>
+          <div v-if="!state.chart && !state.bp && !state.questions.length" class="welcome">
+            <h2>Build the install form for your app</h2>
+            <p class="muted">Load a Helm chart to write its Rancher <code>questions.yaml</code>, or import a SUSE AI Factory blueprint to give each of its charts an install form.</p>
+            <div class="welcome-steps">
+              <div><span class="step">1</span>Load a chart or blueprint on the left.</div>
+              <div><span class="step">2</span>Pick values, drag questions into sections and star the important ones.</div>
+              <div><span class="step">3</span>Preview the form, then download or save it back.</div>
             </div>
-            <button class="btn small" @click="store.addBlank">+ Question</button>
-            <button class="btn small" @click="addSection">+ Section</button>
+            <div class="welcome-actions">
+              <button class="btn" :class="{ primary: loadKind === 'chart' }" @click="loadKind = 'chart'">Start from a chart</button>
+              <button class="btn" :class="{ primary: loadKind === 'blueprint' }" @click="loadKind = 'blueprint'">Import a blueprint</button>
+            </div>
           </div>
-          <p v-if="errorCount || warningCount" class="issue-summary">
-            <span v-if="errorCount" class="err">{{ errorCount }} error{{ errorCount === 1 ? '' : 's' }}</span>
-            <span v-if="warningCount" class="warn">{{ warningCount }} warning{{ warningCount === 1 ? '' : 's' }}</span>
-            <span class="muted">Select a question to see details.</span>
-          </p>
-          <div v-if="state.pendingChartQuestions" class="banner">
-            The new chart has {{ state.pendingChartQuestions.questions.length }} questions of its own. Your current questions were kept.
-            <button class="btn small" @click="store.acceptChartQuestions">Use the chart's questions</button>
-            <button class="btn small" @click="state.pendingChartQuestions = undefined">Dismiss</button>
-          </div>
-          <QuestionList
-            v-model="state.questions"
-            v-model:selected="state.selected"
-            :issues="store.issues.value"
-            :sections="store.sections.value"
-            :edit-section="editSection"
-            @rename="store.renameSection"
-            @move-section="store.moveSection"
-            @remove-section="store.removeSection"
-            @pin="pin"
-            @unpin="store.unpin"
-            @remove="store.remove"
-            @move="store.moveWithin"
-          />
+          <template v-else>
+            <div class="toolbar">
+              <h2>
+                Questions <span class="muted count">{{ plain.length }}</span>
+                <span v-if="state.bp" class="for muted">for {{ store.isSetup.value ? 'blueprint setup' : store.activeComponent.value?.spec.chartName }}</span>
+              </h2>
+              <div class="spacer" />
+              <button class="btn small" :disabled="!state.chart" @click="suggest">Suggest common questions</button>
+              <div class="menu">
+                <button class="btn small" :aria-expanded="templatesOpen" @click="templatesOpen = !templatesOpen">Quick add ▾</button>
+                <ul v-if="templatesOpen" class="menu-list" role="menu">
+                  <li v-for="t in TEMPLATES" :key="t.id" role="none">
+                    <button role="menuitem" @click="addTemplate(t.id)">
+                      <strong>{{ t.name }}</strong>
+                      <span class="muted">{{ t.description }}</span>
+                    </button>
+                  </li>
+                </ul>
+              </div>
+              <button
+                v-if="setupTarget"
+                class="btn small"
+                :disabled="!notInSetup"
+                :title="notInSetup ? `Copy the ${notInSetup} questions not in the setup form yet into it` : 'Every question here is in the setup form'"
+                @click="toSetup()"
+              >
+                + All to setup
+              </button>
+              <button class="btn small" @click="store.addBlank">+ Question</button>
+              <button class="btn small" @click="addSection">+ Section</button>
+            </div>
+            <div v-if="state.bp && store.activeComponent.value?.mode === 'chart'" class="banner mode-banner">
+              <template v-if="plain.length">
+                <span>These are the chart’s own questions. The blueprint doesn’t embed them; editing them makes them the blueprint’s questions.</span>
+              </template>
+              <template v-else>
+                <span>No install form: AI Factory shows only the YAML editor for {{ store.activeComponent.value.spec.chartName }}.</span>
+                <button class="btn small primary" :disabled="!state.chart" @click="suggest">Suggest questions</button>
+              </template>
+            </div>
+            <div v-else-if="state.bp && store.activeComponent.value?.mode === 'yaml'" class="banner mode-banner">
+              <span>YAML only: the blueprint embeds an empty questions list<template v-if="plain.length">, so these questions are not saved</template>.</span>
+              <button v-if="plain.length" class="btn small" @click="setMode('blueprint')">Use these questions</button>
+            </div>
+            <div v-if="store.isSetup.value && store.unlabeledSetup.value" class="banner mode-banner">
+              <span>
+                {{ store.unlabeledSetup.value }} label{{ store.unlabeledSetup.value === 1 ? ' does' : 's do' }} not say which component
+                {{ store.unlabeledSetup.value === 1 ? 'it sets' : 'they set' }}, so people see several “Service Type” fields.
+              </span>
+              <button class="btn small primary" @click="labelSetup">Add component names</button>
+            </div>
+            <p v-if="errorCount || warningCount" class="issue-summary">
+              <span v-if="errorCount" class="err">{{ errorCount }} error{{ errorCount === 1 ? '' : 's' }}</span>
+              <span v-if="warningCount" class="warn">{{ warningCount }} warning{{ warningCount === 1 ? '' : 's' }}</span>
+              <span class="muted">Select a question to see details.</span>
+            </p>
+            <div v-if="state.pendingChartQuestions" class="banner">
+              The new chart has {{ state.pendingChartQuestions.questions.length }} questions of its own. Your current questions were kept.
+              <button class="btn small" @click="store.acceptChartQuestions">Use the chart's questions</button>
+              <button class="btn small" @click="state.pendingChartQuestions = undefined">Dismiss</button>
+            </div>
+            <QuestionList
+              v-model="state.questions"
+              v-model:selected="state.selected"
+              :issues="store.issues.value"
+              :sections="store.sections.value"
+              :edit-section="editSection"
+              @rename="store.renameSection"
+              @move-section="store.moveSection"
+              @remove-section="store.removeSection"
+              @pin="pin"
+              @unpin="store.unpin"
+              @remove="store.remove"
+              @move="store.moveWithin"
+              :setup="setupTarget"
+              @to-setup="toSetup"
+            />
+          </template>
         </div>
       </section>
+
+      <div
+        class="splitter"
+        :class="{ active: resizing === 'right' }"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the details column"
+        :aria-valuenow="cols.right"
+        tabindex="0"
+        title="Drag to resize · double-click to reset"
+        @pointerdown="startResize('right', $event)"
+        @keydown="resizeKey('right', $event)"
+        @dblclick="resetCol('right')"
+      />
 
       <aside class="col right" aria-label="Details">
         <div class="card grow">
           <div class="tabs" role="tablist">
             <button role="tab" :aria-selected="rightTab === 'edit'" :class="{ active: rightTab === 'edit' }" @click="rightTab = 'edit'">Edit</button>
             <button role="tab" :aria-selected="rightTab === 'preview'" :class="{ active: rightTab === 'preview' }" @click="rightTab = 'preview'">Preview</button>
-            <button role="tab" :aria-selected="rightTab === 'yaml'" :class="{ active: rightTab === 'yaml' }" @click="rightTab = 'yaml'">questions.yaml</button>
+            <button role="tab" :aria-selected="rightTab === 'yaml'" :class="{ active: rightTab === 'yaml' }" @click="rightTab = 'yaml'">
+              {{ isBlueprint ? 'Blueprint' : 'questions.yaml' }}
+              <span v-if="isBlueprint && bpErrors.length" class="tab-dot" :title="`${bpErrors.length} problem(s)`" />
+            </button>
+            <button v-if="isBlueprint" role="tab" :aria-selected="rightTab === 'workload'" :class="{ active: rightTab === 'workload' }" @click="rightTab = 'workload'">
+              Install
+            </button>
           </div>
           <div class="tab-body">
             <template v-if="rightTab === 'edit'">
@@ -350,10 +830,38 @@ const sourceLabel = computed(() => {
             </template>
             <template v-else-if="rightTab === 'preview'">
               <div class="preview-head">
-                <span class="muted">How Rancher shows this form at install time.</span>
+                <span class="muted">
+                  <template v-if="store.isSetup.value">How AI Factory shows the Blueprint setup step at install time.</template>
+                  <template v-else-if="isBlueprint">How AI Factory shows {{ store.activeComponent.value?.spec.chartName }} at install time.</template>
+                  <template v-else>How Rancher shows this form at install time.</template>
+                </span>
                 <button class="btn small" @click="store.resetAnswers">Reset answers</button>
               </div>
-              <FormPreview v-model:answers="state.answers" :questions="plain" :values="store.values.value.data" />
+              <p v-if="isBlueprint && store.activeComponent.value?.mode === 'yaml'" class="muted empty">YAML only: no form is shown for this component.</p>
+              <FormPreview v-else v-model:answers="state.answers" :questions="plain" :values="store.values.value.data" :defaults-label="isBlueprint ? 'blueprint' : 'chart'" />
+            </template>
+            <template v-else-if="rightTab === 'yaml' && isBlueprint">
+              <ul v-if="store.blueprintIssues.value.length" class="bp-issues">
+                <li v-for="i in store.blueprintIssues.value" :key="i.message" :class="i.level">{{ i.message }}</li>
+              </ul>
+              <div class="preview-head">
+                <span class="muted">
+                  <code>{{ store.blueprintFileName.value }}</code>
+                  <template v-if="state.bp?.original"> · only what you changed is rewritten</template>
+                </span>
+                <span class="row">
+                  <button v-if="!store.isSetup.value" class="btn small" title="Copy the active component's questions as a chart questions.yaml" @click="copyYaml">Copy questions.yaml</button>
+                  <button class="btn small" @click="copy(store.blueprintYaml.value, 'Blueprint')">Copy</button>
+                </span>
+              </div>
+              <pre class="mono yaml">{{ store.blueprintYaml.value }}</pre>
+            </template>
+            <template v-else-if="rightTab === 'workload' && isBlueprint">
+              <div class="preview-head">
+                <span class="muted">The AIWorkload an install with the Preview answers (setup form and each component) creates. Only answers that differ from the blueprint values are saved.</span>
+                <button class="btn small" @click="copy(store.aiWorkload.value, 'AIWorkload')">Copy</button>
+              </div>
+              <pre class="mono yaml">{{ store.aiWorkload.value }}</pre>
             </template>
             <template v-else>
               <div class="preview-head">
@@ -368,10 +876,22 @@ const sourceLabel = computed(() => {
     </main>
 
     <footer class="foot muted">
-      <span v-if="store.lastSaved.value">Saved in this browser at {{ store.lastSaved.value.toLocaleTimeString() }}</span>
+      <span v-if="store.saveError.value" class="warn">Not saved in this browser (storage is full or blocked). Use Save to keep a project file.</span>
+      <span v-else-if="store.lastSaved.value">Saved in this browser at {{ store.lastSaved.value.toLocaleTimeString() }}</span>
+      <span v-if="state.bp?.origin" class="origin">· {{ state.bp.origin }}</span>
       <span class="spacer" />
       <span v-if="version">Server {{ version }}</span>
     </footer>
+    <BlueprintDialog
+      v-if="bpDialog"
+      :mode="bpDialog"
+      :initial="bpDialog === 'create' ? createInitial : editInitial"
+      :chart-name="state.chart?.metadata.name"
+      :repo-names="repoNames"
+      :question-count="plain.length"
+      @close="bpDialog = undefined"
+      @submit="submitBlueprint"
+    />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>
 </template>
@@ -390,8 +910,8 @@ body {
 
 <style scoped>
 .app {
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
 }
@@ -457,11 +977,40 @@ h1 {
   border: 1px solid var(--rqg-border);
 }
 .columns {
+  flex: 1;
   display: grid;
-  grid-template-columns: minmax(280px, 340px) minmax(340px, 1fr) minmax(360px, 460px);
-  gap: 12px;
+  grid-template-columns: var(--col-left, 320px) 12px minmax(320px, 1fr) 12px var(--col-right, 420px);
   padding: 12px;
   min-height: 0;
+}
+.columns > .col {
+  min-width: 0;
+}
+.columns.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+.splitter {
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background 0.15s;
+}
+.splitter:hover::after,
+.splitter:focus-visible::after,
+.splitter.active::after {
+  background: var(--rqg-accent);
 }
 .col {
   display: flex;
@@ -627,6 +1176,128 @@ code {
   padding: 24px 0;
   text-align: center;
 }
+.foot .warn {
+  color: var(--rqg-warning);
+}
+.origin {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.load-kind {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.load-kind button {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--rqg-border);
+  background: var(--rqg-surface);
+  color: var(--rqg-text);
+  cursor: pointer;
+}
+.load-kind button span {
+  font-size: 12px;
+  color: var(--rqg-muted);
+}
+.load-kind button:hover {
+  border-color: var(--rqg-accent);
+}
+.load-kind button.on {
+  border-color: var(--rqg-accent);
+  background: var(--rqg-selected);
+  box-shadow: inset 0 0 0 1px var(--rqg-accent);
+}
+.welcome {
+  margin: auto;
+  max-width: 520px;
+  display: grid;
+  gap: 14px;
+  padding: 24px 8px;
+  text-align: center;
+}
+.welcome h2 {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+.welcome p {
+  margin: 0;
+}
+.welcome-steps {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+  margin: 4px auto;
+}
+.welcome-steps div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.step {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #0c322c;
+  color: #90ebcd;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.welcome-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.for {
+  font-weight: 400;
+  font-size: 13px;
+  margin-left: 4px;
+}
+.mode-banner {
+  justify-content: space-between;
+}
+.tab-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rqg-error);
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.bp-issues {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.bp-issues li {
+  padding: 6px 10px;
+  border-radius: var(--rqg-radius);
+  font-size: 13px;
+}
+.bp-issues li.error {
+  background: var(--rqg-error-bg);
+  color: var(--rqg-error);
+}
+.bp-issues li.warning {
+  background: var(--rqg-warning-bg);
+  color: var(--rqg-warning);
+}
+.row {
+  display: flex;
+  gap: 6px;
+}
 .foot {
   display: flex;
   gap: 12px;
@@ -651,6 +1322,10 @@ code {
   }
   .columns {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .splitter {
+    display: none;
   }
   .card.grow {
     max-height: none;

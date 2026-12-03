@@ -175,3 +175,10 @@ describe('project files', () => {
     expect(() => parseProject('nope')).toThrow(/not valid JSON/);
   });
 });
+
+describe('list index variables', () => {
+  it('warns that Rancher forms treat [n] as a key name', () => {
+    const issues = validateQuestions([{ variable: 'extraEnvVars[0].value', type: 'string', label: 'Model' }], { extraEnvVars: [{ value: 'a' }] });
+    expect(issues.map((i) => i.message).join()).toContain('unused "extraEnvVars[0]" key');
+  });
+});

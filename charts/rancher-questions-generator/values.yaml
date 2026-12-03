@@ -52,20 +52,42 @@ repositories: []
 #    description: SUSE Application Collection
 #    credentials: application-collection   # a key of `credentials`
 
-# Registry/repository credentials, read from existing Secrets with "username"
-# and "password" keys. Missing Secrets are ignored; the UI marks the repository
-# as needing credentials. Credentials never reach the browser.
+# Registry/repository credentials, read from existing Secrets in the release
+# namespace. A Secret can hold "username" and "password" keys (other key names:
+# set usernameKey/passwordKey), or be an image pull Secret
+# (kubernetes.io/dockerconfigjson), such as the one AI Factory workloads use for
+# SUSE Application Collection. Secrets can be created after install; the server
+# picks them up within about a minute. Missing Secrets are ignored and the UI
+# marks the repository as needing credentials. Credentials never reach the browser.
 credentials:
   application-collection:
     existingSecret: application-collection
     # usernameKey: username
     # passwordKey: password
+  # SUSE AI charts (registry.suse.com/ai), used by AI Factory blueprints.
+  suse-ai-registry:
+    existingSecret: suse-ai-registry
+  # NVIDIA NGC: username "$oauthtoken", password = NGC API key. Public NGC charts work without it.
+  ngc:
+    existingSecret: ngc
+
+# Pick a Kubernetes Secret for a repository's credentials in the UI (for
+# example the image pull Secret workloads already use for SUSE Application
+# Collection). The server may read Secrets in its own namespace and in the
+# namespaces listed here (read-only Roles); only names and registry host names
+# reach the browser. Every Secret in a listed namespace becomes readable by this
+# pod, so list namespaces that hold pull Secrets rather than system namespaces.
+secretPicker:
+  enabled: true
+  # A list, or a comma-separated string.
+  namespaces: []
+  # - cert-manager
 
 config:
   # Largest chart archive the server will download or accept.
   maxDownloadMB: 50
   # Optional allowlist of hostnames the server may fetch from (suffix match).
-  # Empty allows any host.
+  # Empty allows any host. A list, or a comma-separated string.
   allowedHosts: []
   # Scratch space for Git checkouts.
   tmpSize: 512Mi

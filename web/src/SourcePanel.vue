@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { chartFromFolder, listFolderCharts, type ChartRef, type ChartSummary, type GitChart, type LoadedChart, type RepositoryInfo } from '@rqg/core';
 import { httpSource as source } from './api';
+import SecretPicker from './SecretPicker.vue';
 import { canWriteFolders, chartDir, folderFromInput, pickFolder, type ChartDirHandle, type PickedFolder } from './localFolder';
 
 const emit = defineEmits<{ loaded: [chart: LoadedChart, ref: ChartRef, dir?: ChartDirHandle] }>();
@@ -32,6 +33,12 @@ const url = ref('');
 
 // Repository
 const repos = ref<RepositoryInfo[]>([]);
+const needCreds = computed(() => repos.value.filter((r) => r.needsCredentials));
+function repoChanged(r: RepositoryInfo) {
+  repos.value = repos.value.map((x) => (x.name === r.name ? r : x));
+}
+/** The chart's default Secret names (the server does not reveal configured ones). */
+const secretName = (repo: string) => (repo.startsWith('nvidia') ? 'ngc' : repo);
 const repo = ref('');
 const repoUrl = ref('');
 const charts = ref<ChartSummary[]>([]);
@@ -156,6 +163,20 @@ const TABS: [Tab, string][] = [
           <option value="__url">Another Helm repository URL…</option>
         </select>
       </label>
+      <details v-if="needCreds.length" class="creds" open>
+        <summary>{{ needCreds.map((r) => r.name).join(' and ') }} {{ needCreds.length === 1 ? 'needs' : 'need' }} credentials</summary>
+        <p class="muted">The server keeps credentials to itself: pick a Kubernetes Secret that holds them, such as the image pull Secret your workloads use.</p>
+        <div v-for="r in needCreds" :key="r.name" class="cred-repo">
+          <strong>{{ r.name }}</strong>
+          <SecretPicker :repo="r" @changed="repoChanged" />
+        </div>
+        <p class="muted">
+          Or create a Secret named <code>{{ secretName(needCreds[0].name) }}</code> in the server's namespace (or point the chart's
+          <code>credentials.&lt;name&gt;.existingSecret</code> at one); it is picked up within about a minute.
+        </p>
+        <pre class="mono">kubectl -n &lt;namespace&gt; create secret generic {{ secretName(needCreds[0].name) }} \
+  --from-literal=username=&lt;user&gt; --from-literal=password=&lt;token&gt;</pre>
+      </details>
       <form v-if="repo === '__url'" class="inline" @submit.prevent="browse">
         <input v-model.trim="repoUrl" placeholder="https://charts.example.com" aria-label="Helm repository URL" required />
         <button class="btn" :disabled="busy || !repoUrl">Browse</button>
@@ -273,6 +294,29 @@ form .field {
 .repo {
   display: grid;
   gap: 8px;
+}
+.creds {
+  font-size: 12.5px;
+}
+.creds summary {
+  cursor: pointer;
+  color: var(--rqg-warning);
+}
+.creds p {
+  margin: 6px 0;
+}
+.cred-repo {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.creds pre {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  background: var(--rqg-surface-2);
+  border-radius: var(--rqg-radius);
 }
 .charts {
   list-style: none;

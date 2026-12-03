@@ -10,6 +10,11 @@ const props = defineProps<{
   sections: string[];
   /** Section to put into rename mode (e.g. right after creating it); seq makes repeats trigger. */
   editSection?: { name: string; seq: number };
+  /**
+   * Blueprint components: offer "add to the setup form" on every question.
+   * `prefix` is the component's chart name; `has` holds qualified variables the setup form already asks.
+   */
+  setup?: { prefix: string; has: Set<string> };
 }>();
 const emit = defineEmits<{
   rename: [from: string, to: string];
@@ -19,7 +24,9 @@ const emit = defineEmits<{
   unpin: [id: string];
   remove: [id: string];
   move: [id: string, delta: number];
+  toSetup: [id: string];
 }>();
+const inSetup = (v: string) => !!props.setup?.has.has(`${props.setup.prefix}.${v}`);
 const questions = defineModel<EditQuestion[]>({ required: true });
 const selected = defineModel<string | undefined>('selected');
 
@@ -125,6 +132,17 @@ function dragStart(e: DragEvent, id: string) {
             <span v-if="q.subquestions?.length" class="badge" :title="`${q.subquestions.length} subquestion(s)`">+{{ q.subquestions.length }}</span>
             <span v-if="q.show_if" class="badge" :title="`show_if: ${q.show_if}`">if</span>
             <span v-for="i in issuesFor(q.variable).slice(0, 1)" :key="i.message" :class="['dot', i.level]" :title="i.message">!</span>
+            <button
+              v-if="setup && q.variable"
+              class="to-setup"
+              :class="{ on: inSetup(q.variable) }"
+              :disabled="inSetup(q.variable)"
+              :title="inSetup(q.variable) ? 'Already in the Blueprint setup form' : `Add to the Blueprint setup form as ${setup.prefix}.${q.variable}`"
+              :aria-label="inSetup(q.variable) ? `${q.variable} is in the Blueprint setup form` : `Add ${q.variable} to the Blueprint setup form`"
+              @click.stop="emit('toSetup', q._id)"
+            >
+              {{ inSetup(q.variable) ? '✓ setup' : '+ setup' }}
+            </button>
             <span class="actions">
               <button
                 v-if="si > 0 || isTopPageCopy(questions, q, top())"
@@ -159,6 +177,17 @@ function dragStart(e: DragEvent, id: string) {
             </span>
             <span class="badge">{{ sq.type }}</span>
             <span v-for="i in issuesFor(sq.variable).slice(0, 1)" :key="i.message" :class="['dot', i.level]" :title="i.message">!</span>
+            <button
+              v-if="setup && sq.variable"
+              class="to-setup"
+              :class="{ on: inSetup(sq.variable) }"
+              :disabled="inSetup(sq.variable)"
+              :title="inSetup(sq.variable) ? 'Already in the Blueprint setup form' : `Add to the Blueprint setup form as ${setup.prefix}.${sq.variable}`"
+              :aria-label="inSetup(sq.variable) ? `${sq.variable} is in the Blueprint setup form` : `Add ${sq.variable} to the Blueprint setup form`"
+              @click.stop="emit('toSetup', sq._id)"
+            >
+              {{ inSetup(sq.variable) ? '✓ setup' : '+ setup' }}
+            </button>
             <span class="actions">
               <button
                 class="btn icon pin"
@@ -336,6 +365,28 @@ li:hover .actions,
 li.selected .actions,
 li:focus-within .actions {
   opacity: 1;
+}
+.to-setup {
+  flex: none;
+  border: 1px dashed var(--rqg-accent);
+  background: none;
+  color: var(--rqg-accent-text, var(--rqg-accent));
+  border-radius: 10px;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.to-setup:hover:not(:disabled) {
+  background: var(--rqg-selected);
+  border-style: solid;
+}
+.to-setup.on {
+  border-style: solid;
+  border-color: var(--rqg-border);
+  color: var(--rqg-muted);
+  cursor: default;
 }
 li:has(.pin.on) .actions {
   opacity: 1;

@@ -1,0 +1,35 @@
+{{- if .Values.secretPicker.enabled }}
+{{- $extra := include "rancher-questions-generator.csv" .Values.secretPicker.namespaces }}
+{{- $namespaces := uniq (prepend (compact (splitList "," $extra)) .Release.Namespace) }}
+{{- range $ns := $namespaces }}
+---
+# Read-only access to Secrets in {{ $ns }}, for picking repository credentials in the UI.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "rancher-questions-generator.fullname" $ }}-secrets
+  namespace: {{ $ns }}
+  labels:
+    {{- include "rancher-questions-generator.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "rancher-questions-generator.fullname" $ }}-secrets
+  namespace: {{ $ns }}
+  labels:
+    {{- include "rancher-questions-generator.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "rancher-questions-generator.fullname" $ }}-secrets
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "rancher-questions-generator.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

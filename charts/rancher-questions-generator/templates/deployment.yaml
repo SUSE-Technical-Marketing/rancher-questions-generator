@@ -27,7 +27,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "rancher-questions-generator.serviceAccountName" . }}
-      automountServiceAccountToken: false
+      automountServiceAccountToken: {{ .Values.secretPicker.enabled }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -44,11 +44,18 @@ spec:
               value: ":8080"
             - name: RQG_CREDENTIALS_DIR
               value: /etc/rqg/credentials
+            {{- if .Values.secretPicker.enabled }}
+            - name: RQG_SECRET_NAMESPACES
+              value: {{ include "rancher-questions-generator.csv" .Values.secretPicker.namespaces | quote }}
+            {{- else }}
+            - name: RQG_SECRETS
+              value: "off"
+            {{- end }}
             - name: RQG_MAX_DOWNLOAD_MB
               value: {{ .Values.config.maxDownloadMB | quote }}
-            {{- with .Values.config.allowedHosts }}
+            {{- with include "rancher-questions-generator.csv" .Values.config.allowedHosts }}
             - name: RQG_ALLOWED_HOSTS
-              value: {{ join "," . | quote }}
+              value: {{ . | quote }}
             {{- end }}
             {{- if .Values.repositories }}
             - name: RQG_REPOSITORIES_FILE
@@ -103,11 +110,13 @@ spec:
           secret:
             secretName: {{ $c.existingSecret | default $name }}
             optional: true
+            {{- if or $c.usernameKey $c.passwordKey }}
             items:
               - key: {{ $c.usernameKey | default "username" }}
                 path: username
               - key: {{ $c.passwordKey | default "password" }}
                 path: password
+            {{- end }}
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
