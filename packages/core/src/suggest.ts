@@ -24,8 +24,10 @@ const INGRESS_SUBS = ['ingress.className', ['ingress.host', 'ingress.hostname', 
  * spellings of one setting; the types it applies to; and its label.
  */
 const SERVICE_EXTRAS: { paths: string[]; types: string[]; label: string }[] = [
-  { paths: ['service.port', 'service.ports.http'], types: [], label: 'Service Port' },
-  { paths: ['service.nodePort', 'service.nodePorts.http', 'service.nodePorts.https'], types: ['NodePort', 'LoadBalancer'], label: 'Node Port' },
+  // Each type asks only what matters for it: the port for ClusterIP, the node port for
+  // NodePort, the load balancer fields for LoadBalancer. Hidden fields keep their defaults.
+  { paths: ['service.port', 'service.ports.http'], types: ['ClusterIP'], label: 'Service Port' },
+  { paths: ['service.nodePort', 'service.nodePorts.http', 'service.nodePorts.https'], types: ['NodePort'], label: 'Node Port' },
   { paths: ['service.loadBalancerIP'], types: ['LoadBalancer'], label: 'Load Balancer IP' },
   { paths: ['service.loadBalancerClass'], types: ['LoadBalancer'], label: 'Load Balancer Class' },
 ];

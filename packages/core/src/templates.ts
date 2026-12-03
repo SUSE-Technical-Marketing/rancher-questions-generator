@@ -27,7 +27,7 @@ export const TEMPLATES: Template[] = [
   {
     id: 'service',
     name: 'Service',
-    description: 'Service type and port, with node port and load balancer fields shown for those types',
+    description: 'Service type, with the port (ClusterIP), node port (NodePort) or load balancer fields (LoadBalancer)',
     group: NETWORKING_SECTION,
     fields: [
       { path: 'service.type', label: 'Service Type', type: 'enum', options: ['ClusterIP', 'NodePort', 'LoadBalancer'], default: 'ClusterIP' },

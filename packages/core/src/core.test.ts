@@ -204,8 +204,8 @@ ingress:
     const qs = questionsForPick(values, 'service.type', new Set());
     expect(qs.map((q) => [q.variable, q.show_if ?? ''])).toEqual([
       ['service.type', ''],
-      ['service.port', ''],
-      ['service.nodePort', 'service.type=NodePort||service.type=LoadBalancer'],
+      ['service.port', 'service.type=ClusterIP'],
+      ['service.nodePort', 'service.type=NodePort'],
       ['service.loadBalancerIP', 'service.type=LoadBalancer'],
     ]);
     expect(qs[0].type).toBe('enum');
@@ -227,7 +227,7 @@ ingress:
   it('works inside umbrella charts', () => {
     const umbrella = parseValues('webui:\n  service:\n    type: ClusterIP\n    nodePort: 30080\n');
     const qs = questionsForPick(umbrella, 'webui.service.type', new Set());
-    expect(qs[1]).toMatchObject({ variable: 'webui.service.nodePort', show_if: 'webui.service.type=NodePort||webui.service.type=LoadBalancer' });
+    expect(qs[1]).toMatchObject({ variable: 'webui.service.nodePort', show_if: 'webui.service.type=NodePort' });
   });
 });
 
@@ -237,8 +237,8 @@ describe('quick-add groups', () => {
     const qs = applyTemplate(TEMPLATES.find((t) => t.id === 'service')!, values);
     expect(qs.map((q) => [q.variable, q.group, q.show_if ?? ''])).toEqual([
       ['service.type', 'Networking', ''],
-      ['service.port', 'Networking', ''],
-      ['service.nodePort', 'Networking', 'service.type=NodePort||service.type=LoadBalancer'],
+      ['service.port', 'Networking', 'service.type=ClusterIP'],
+      ['service.nodePort', 'Networking', 'service.type=NodePort'],
     ]);
   });
   it('puts the Ingress group in its own section', () => {

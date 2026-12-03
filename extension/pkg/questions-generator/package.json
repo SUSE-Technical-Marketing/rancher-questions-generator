@@ -1,7 +1,7 @@
 {
   "name": "questions-generator",
   "description": "Build Rancher questions.yaml forms for Helm charts and SUSE AI Factory blueprints",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": false,
   "license": "Apache-2.0",
   "rancher": {
