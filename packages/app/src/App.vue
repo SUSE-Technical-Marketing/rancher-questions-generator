@@ -330,6 +330,11 @@ function onInstalled(name: string, created: boolean) {
   say(`${created ? 'Created' : 'Updated'} Blueprint ${name} in the cluster.`);
 }
 
+function addValue(path: string) {
+  const n = store.addPath(path);
+  if (n > 1) say(`Added ${n} questions: ${path.split('.').pop()} and the settings that go with it.`);
+}
+
 function removeChartFolder(name: string) {
   store.removeChartFolder(name);
   savedFolders.value = savedFolders.value.filter((f) => f.name !== name);
@@ -708,7 +713,7 @@ const sourceLabel = computed(() => {
         <div v-if="state.chart && !adding" class="card grow">
           <h2>Values</h2>
           <p v-if="store.values.value.errors.length" class="error-box">values.yaml has errors: {{ store.values.value.errors[0] }}</p>
-          <ValuesTree :tree="store.values.value.tree" :used="store.used.value" :marked="store.blueprintPaths.value" marked-label="blueprint" @add="store.addPath" />
+          <ValuesTree :tree="store.values.value.tree" :used="store.used.value" :marked="store.blueprintPaths.value" marked-label="blueprint" @add="addValue" />
         </div>
       </aside>
 
@@ -1265,12 +1270,14 @@ code {
 }
 .load-kind {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 .load-kind button {
   display: grid;
   gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: left;
   padding: 10px 12px;
   border-radius: 8px;

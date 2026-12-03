@@ -300,7 +300,12 @@ defineExpose({ setError: (msg: string) => (error.value = msg) });
             <span v-for="c in pick(g).charts" :key="c" class="chip mono">{{ c }}</span>
           </div>
           <div class="bp-actions">
-            <select v-if="g.versions.length > 1" v-model="selectedVersion[g.name]" :aria-label="`${g.name} version`">
+            <select
+              v-if="g.versions.length > 1"
+              :value="pick(g).path"
+              :aria-label="`${g.name} version`"
+              @change="selectedVersion[g.name] = ($event.target as HTMLSelectElement).value"
+            >
               <option v-for="v in g.versions" :key="v.path" :value="v.path">{{ v.version }}</option>
             </select>
             <span v-else class="muted mono">{{ g.versions[0].version }}</span>
@@ -325,6 +330,7 @@ defineExpose({ setError: (msg: string) => (error.value = msg) });
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--rqg-border);
 }
 .tabs button {

@@ -25,7 +25,7 @@ import {
   parseProject,
   parseQuestionsYaml,
   parseValues,
-  questionFor,
+  questionsForPick,
   serializeBlueprint,
   serializeProject,
   flattenSubquestions,
@@ -345,12 +345,17 @@ export function createStore(platform: Platform) {
     }
   }
 
+  /** Add a question for a value, with the ones that belong with it (Service type: ports; Ingress: host, class, TLS). */
   function addPath(path: string) {
-    const q = { ...questionFor(values.value, path), _id: newId() } as EditQuestion;
-    labelForSetup([q]);
-    state.questions.push(q);
-    state.selected = q._id;
-    if (state.answers[path] === undefined) state.answers = { ...state.answers, [path]: q.default };
+    const added = forSetup(withIds(questionsForPick(values.value, path, used.value, state.chart?.valuesSchema)));
+    state.questions.push(...added);
+    state.selected = added[0]?._id;
+    const answers = { ...state.answers };
+    for (const q of added.flatMap((x) => [x, ...(x.subquestions ?? [])])) {
+      if (answers[q.variable] === undefined) answers[q.variable] = q.default;
+    }
+    state.answers = answers;
+    return added.length;
   }
 
   function addBlank() {
