@@ -1,0 +1,44 @@
+# Repository for the web UI chart.
+apiVersion: catalog.cattle.io/v1
+kind: ClusterRepo
+metadata:
+  name: partner-charts
+spec:
+  url: https://charts.partner.example
+---
+apiVersion: ai-factory.suse.com/v1alpha1
+kind: Blueprint
+metadata:
+  labels:
+    ai-factory.suse.com/blueprint-name: simple-chatbot
+    ai-factory.suse.com/blueprint-version: 1.0.0
+  name: simple-chatbot-1-0-0
+spec:
+  source: SUSE
+  components:
+  - chartName: ollama
+    chartRepo: application-collection
+    chartVersion: 1.55.0
+    values:
+      # Pin the service name so the web UI can find it.
+      fullnameOverride: ollama
+      ollama:
+        gpu:
+          enabled: false
+        models:
+          pull:
+          - qwen2.5:3b
+  - chartName: webui
+    chartRepo: partner-charts
+    chartVersion: 2.0.0
+    questions:
+      questions:
+      - variable: ingress.host
+        label: Hostname
+        type: hostname
+        group: Networking
+  description: |
+    A simple chatbot.
+    Uses CPU inference.
+  displayName: Simple Chatbot
+  version: 1.0.0

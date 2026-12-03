@@ -73,6 +73,18 @@ func TestLoadErrorsAreReadable(t *testing.T) {
 	if rec.Code != 400 {
 		t.Fatalf("unknown field: %d", rec.Code)
 	}
+	rec, out = do(t, h, "POST", "/api/blueprints/load", `{"git":{"url":"https://github.com/o/r.git"}}`)
+	if rec.Code != 400 || !strings.Contains(out["error"].(string), "with a path") {
+		t.Fatalf("blueprint without path: %d %v", rec.Code, out)
+	}
+	rec, out = do(t, h, "POST", "/api/blueprints/load", `{"url":"file:///etc/passwd"}`)
+	if rec.Code != 422 || !strings.Contains(out["error"].(string), "scheme") {
+		t.Fatalf("blueprint scheme: %d %v", rec.Code, out)
+	}
+	rec, _ = do(t, h, "POST", "/api/git/blueprints", `{}`)
+	if rec.Code != 400 {
+		t.Fatalf("git blueprints without url: %d", rec.Code)
+	}
 	rec, out = do(t, h, "GET", "/api/nope", "")
 	if rec.Code != 404 || out["error"] == nil {
 		t.Fatalf("unknown endpoint: %d", rec.Code)

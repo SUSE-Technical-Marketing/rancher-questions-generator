@@ -170,7 +170,15 @@ func (f *Fetcher) LoadRepoChart(ctx context.Context, ref RepoRef, name, version 
 			}
 		}
 		if !found {
-			return nil, userErr("version %s of chart %q not found in %s", version, name, r.Name)
+			avail := make([]string, 0, 5)
+			for i, v := range versions {
+				if i == 5 {
+					avail = append(avail, "…")
+					break
+				}
+				avail = append(avail, v.Version)
+			}
+			return nil, userErr("version %s of chart %q not found in %s (available: %s)", version, name, r.Name, strings.Join(avail, ", "))
 		}
 	}
 	if len(entry.URLs) == 0 {

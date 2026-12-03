@@ -26,6 +26,8 @@ type Server struct {
 	Log     *slog.Logger
 	// MaxUpload caps uploaded archives (bytes).
 	MaxUpload int64
+	// Secrets lets the UI pick Kubernetes Secrets for credentials; may be nil.
+	Secrets *SecretAccess
 }
 
 // Handler returns the HTTP handler.
@@ -34,10 +36,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/repositories", s.listRepos)
 	mux.HandleFunc("POST /api/repositories/charts", s.listCharts)
+	mux.HandleFunc("GET /api/secrets", s.listSecrets)
+	mux.HandleFunc("POST /api/repositories/secret", s.useSecret)
 	mux.HandleFunc("POST /api/charts/versions", s.chartVersions)
 	mux.HandleFunc("POST /api/charts/load", s.loadChart)
 	mux.HandleFunc("POST /api/charts/upload", s.uploadChart)
 	mux.HandleFunc("POST /api/git/charts", s.listGitCharts)
+	mux.HandleFunc("POST /api/git/blueprints", s.listGitBlueprints)
+	mux.HandleFunc("POST /api/blueprints/load", s.loadBlueprint)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "unknown API endpoint")
 	})
@@ -157,6 +163,62 @@ func (s *Server) listGitCharts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"charts": charts})
+}
+
+func (s *Server) listGitBlueprints(w http.ResponseWriter, r *http.Request) {
+	var req sources.GitRef
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.URL == "" {
+		writeErr(w, http.StatusBadRequest, "url is required")
+		return
+	}
+	bps, crs, err := s.Fetcher.ListGitBlueprints(r.Context(), req.URL, req.Ref)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if bps == nil {
+		bps = []sources.GitBlueprint{}
+	}
+	if crs == nil {
+		crs = []sources.ClusterRepo{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"blueprints": bps, "clusterRepos": crs})
+}
+
+// blueprintReq accepts exactly one of: url, git (with path to the YAML file).
+type blueprintReq struct {
+	URL string          `json:"url,omitempty"`
+	Git *sources.GitRef `json:"git,omitempty"`
+}
+
+// loadBlueprint returns the raw blueprint YAML; the browser parses it so
+// comments and formatting survive a round trip.
+func (s *Server) loadBlueprint(w http.ResponseWriter, r *http.Request) {
+	var req blueprintReq
+	if !decode(w, r, &req) {
+		return
+	}
+	var (
+		text string
+		err  error
+	)
+	switch {
+	case req.Git != nil && req.Git.URL != "" && req.Git.Path != "":
+		text, err = s.Fetcher.LoadGitFile(r.Context(), req.Git.URL, req.Git.Ref, req.Git.Path)
+	case req.URL != "":
+		text, err = s.Fetcher.LoadText(r.Context(), req.URL)
+	default:
+		writeErr(w, http.StatusBadRequest, "provide a url or a git source with a path")
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"yaml": text})
 }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {

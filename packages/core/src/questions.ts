@@ -50,13 +50,14 @@ export function parseQuestionsYaml(text: string | undefined): QuestionsDoc {
   };
 }
 
-function ordered(q: Question): Record<string, unknown> {
+/** A question as a plain object with keys in conventional questions.yaml order. */
+export function orderedQuestion(q: Question): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of KEY_ORDER) {
     const v = q[k];
     if (v === undefined || (v === '' && k !== 'default') || (Array.isArray(v) && !v.length)) continue;
     if (k === 'required' && v === false) continue;
-    out[k] = k === 'subquestions' ? (v as Question[]).map(ordered) : v;
+    out[k] = k === 'subquestions' ? (v as Question[]).map(orderedQuestion) : v;
   }
   // Keep any keys this tool does not model (e.g. rancher-specific extensions).
   for (const [k, v] of Object.entries(q)) {
@@ -67,6 +68,6 @@ function ordered(q: Question): Record<string, unknown> {
 
 /** Serialize a questions document as Rancher questions.yaml. */
 export function toQuestionsYaml(doc: QuestionsDoc): string {
-  const body = { ...(doc.extra ?? {}), questions: doc.questions.map(ordered) };
+  const body = { ...(doc.extra ?? {}), questions: doc.questions.map(orderedQuestion) };
   return stringify(body, { lineWidth: 0, indent: 2, defaultStringType: 'PLAIN', defaultKeyType: 'PLAIN' });
 }

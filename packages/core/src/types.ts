@@ -79,6 +79,8 @@ export interface RepositoryInfo {
   description?: string;
   authenticated: boolean;
   needsCredentials?: boolean;
+  /** The Kubernetes Secret picked in the UI for its credentials. */
+  secretRef?: { namespace: string; name: string };
 }
 
 export interface ChartSummary {

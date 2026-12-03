@@ -25,6 +25,12 @@ export function validateQuestions(questions: Question[], values: Record<string, 
       issues.push({ level: 'warning', variable: v, message: `${v} appears more than once with different settings` });
     seen.set(v, q);
     if (/\s/.test(v)) issues.push({ level: 'error', variable: v, message: `${v} contains spaces` });
+    if (/\[\d+\]/.test(v))
+      issues.push({
+        level: 'warning',
+        variable: v,
+        message: `${v} points into a list. Rancher's install form treats "[0]" as part of a key name: it shows the default instead of the current value, and saves the answer under an unused "${v.match(/^.*?\[\d+\]/)![0]}" key`,
+      });
     if (!hasPath(values, v)) issues.push({ level: 'warning', variable: v, message: `${v} is not in values.yaml; Rancher will still set it` });
     if (!q.label?.trim()) issues.push({ level: 'warning', variable: v, message: `${v} has no label` });
     if (q.type === 'enum') {

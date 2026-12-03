@@ -74,3 +74,15 @@ image.useSystemDefaultRegistry is true (air-gapped installs that mirror this ima
 {{- $tag := .Values.image.tag | default .Chart.AppVersion -}}
 {{- if $registry }}{{ printf "%s/%s:%s" $registry .Values.image.repository $tag }}{{ else }}{{ printf "%s:%s" .Values.image.repository $tag }}{{ end -}}
 {{- end }}
+
+{{/*
+A list value that may also be given as a comma-separated string (Rancher's
+install form cannot edit list items). Returns a comma-joined string.
+*/}}
+{{- define "rancher-questions-generator.csv" -}}
+{{- $v := . -}}
+{{- if kindIs "string" $v -}}{{- $v = splitList "," $v -}}{{- end -}}
+{{- $out := list -}}
+{{- range $v }}{{- $t := trim (toString .) -}}{{- if $t }}{{- $out = append $out $t -}}{{- end }}{{- end -}}
+{{- join "," $out -}}
+{{- end }}
