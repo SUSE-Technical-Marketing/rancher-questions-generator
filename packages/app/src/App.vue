@@ -9,7 +9,7 @@ import BlueprintDialog from './BlueprintDialog.vue';
 import ComponentPanel from './ComponentPanel.vue';
 import SetupPanel from './SetupPanel.vue';
 import logo from './assets/suse-logo-dark.svg';
-import { httpSource, serverVersion } from './api';
+import { usePlatform } from './platform';
 import { createStore } from './store';
 import {
   canSaveFiles,
@@ -30,7 +30,8 @@ import {
   type YamlFileHandle,
 } from './localFolder';
 
-const store = createStore();
+const platform = usePlatform();
+const store = createStore(platform);
 const { state } = store;
 
 type RightTab = 'edit' | 'preview' | 'yaml' | 'workload';
@@ -430,8 +431,8 @@ onMounted(async () => {
       savedFolders.value = h.folders;
     }
   }
-  version.value = await serverVersion();
-  repoInfos.value = await httpSource.listRepositories().catch(() => []);
+  version.value = await platform.version?.();
+  repoInfos.value = await platform.charts.listRepositories().catch(() => []);
 });
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey);
@@ -534,8 +535,10 @@ const sourceLabel = computed(() => {
 <template>
   <div class="rqg app">
     <header class="top">
-      <img :src="logo" alt="SUSE" class="logo" />
-      <h1>Questions generator</h1>
+      <template v-if="platform.header">
+        <img :src="logo" alt="SUSE" class="logo" />
+        <h1>Questions generator</h1>
+      </template>
       <input v-model="state.name" class="project-name" aria-label="Project name" />
       <nav class="actions" aria-label="Project">
         <button class="btn small" @click="newSession">New</button>

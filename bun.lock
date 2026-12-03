@@ -14,6 +14,18 @@
         "vue-tsc": "^3.1.0",
       },
     },
+    "packages/app": {
+      "name": "@rqg/app",
+      "version": "2.0.0",
+      "dependencies": {
+        "@rqg/core": "workspace:*",
+        "@rqg/ui": "workspace:*",
+        "yaml": "^2.8.0",
+      },
+      "peerDependencies": {
+        "vue": "^3.5.0",
+      },
+    },
     "packages/core": {
       "name": "@rqg/core",
       "version": "2.0.0",
@@ -37,6 +49,7 @@
       "version": "2.0.0",
       "dependencies": {
         "@fontsource/suse": "5.3.0",
+        "@rqg/app": "workspace:*",
         "@rqg/core": "workspace:*",
         "@rqg/ui": "workspace:*",
         "vue": "^3.5.0",
@@ -119,6 +132,8 @@
     "@rolldown/binding-win32-x64-msvc": ["@rolldown/binding-win32-x64-msvc@1.3.4", "", { "os": "win32", "cpu": "x64" }, "sha512-rIMjtESdXJCIoOiUTroQ1Y1rjVDZkuUVRUxs3APX2vNv175D7TDWvzdELiIhzGq9cUNUFat+co+PTmPHPqSREg=="],
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.1", "", {}, "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA=="],
+
+    "@rqg/app": ["@rqg/app@workspace:packages/app"],
 
     "@rqg/core": ["@rqg/core@workspace:packages/core"],
 

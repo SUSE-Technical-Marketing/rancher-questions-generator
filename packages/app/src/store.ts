@@ -77,7 +77,7 @@ import {
   withIds,
   type EditQuestion,
 } from '@rqg/ui';
-import { httpSource } from './api';
+import type { Platform } from './platform';
 import type { PickedFolder } from './localFolder';
 
 const STORAGE_KEY = 'rqg.project.v1';
@@ -119,7 +119,8 @@ const SETUP_KEY = '\u0000setup';
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Application state for one editing session. */
-export function createStore() {
+export function createStore(platform: Platform) {
+  const httpSource = platform.charts;
   const saved = readSaved();
   const state = reactive({
     name: saved?.name ?? 'Untitled',
