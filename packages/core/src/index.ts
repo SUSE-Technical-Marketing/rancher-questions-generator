@@ -9,3 +9,4 @@ export * from './templates';
 export * from './project';
 export * from './folder';
 export * from './blueprint';
+export * from './tgz';

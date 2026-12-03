@@ -961,18 +961,6 @@ const sourceLabel = computed(() => {
   </div>
 </template>
 
-<style>
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-}
-body {
-  background: var(--rqg-bg);
-}
-</style>
-
 <style scoped>
 .app {
   display: flex;
