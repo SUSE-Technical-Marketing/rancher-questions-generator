@@ -68,6 +68,11 @@ import {
   newId,
   orderBySections,
   pinToTop,
+  pinGroupToTop,
+  unpinGroupFromTop,
+  dependentsOf,
+  headOf,
+  moveGroup,
   relink,
   renameSection as renameSectionIn,
   sectionOf,
@@ -385,7 +390,7 @@ export function createStore(platform: Platform) {
 
   function addTemplate(t: Template) {
     const have = used.value;
-    const qs = applyTemplate(t, values.value).filter((q) => !have.has(q.variable));
+    const qs = applyTemplate(t, values.value, used.value).filter((q) => !have.has(q.variable));
     const ids = forSetup(withIds(qs));
     state.questions.push(...ids);
     if (ids[0]) state.selected = ids[0]._id;
@@ -397,7 +402,7 @@ export function createStore(platform: Platform) {
   function pinCommon(qs: EditQuestion[], topName: string) {
     const all = qs.flatMap((q) => [q, ...(q.subquestions ?? [])]);
     const picks = [all.find((q) => /(^|\.)service\.type$/.test(q.variable)), all.find((q) => q.type === 'storageclass')];
-    for (const p of picks) if (p) pinToTop(qs, p._id, topName);
+    for (const p of picks) if (p) pinGroupToTop(qs, p._id, topName);
   }
 
   // Sections
@@ -420,21 +425,32 @@ export function createStore(platform: Platform) {
 
   // Top page
   function pin(id: string) {
-    const copy = pinToTop(state.questions, id, top.value);
+    const copy = pinGroupToTop(state.questions, id, top.value);
     if (copy) resetAnswersKeep();
     return copy;
   }
   function unpin(id: string) {
     const loc = locate(state.questions, id);
     const wasSelected = loc && state.selected === id && sectionOf(loc.list[loc.index]) === top.value && !loc.parent;
-    unpinFromTop(state.questions, id, top.value);
+    unpinGroupFromTop(state.questions, id, top.value);
     if (wasSelected && !locate(state.questions, id)) state.selected = undefined;
   }
   function syncLinked(id: string) {
     syncLinkedIn(state.questions, id);
   }
 
+  /** Remove a question; a group's head takes its dependents with it. */
   function remove(id: string) {
+    const loc = locate(state.questions, id);
+    if (!loc) return;
+    const q = loc.list[loc.index];
+    if (!loc.parent) {
+      for (const d of dependentsOf(state.questions, q)) removeOne(d._id);
+    }
+    removeOne(id);
+  }
+
+  function removeOne(id: string) {
     const loc = locate(state.questions, id);
     if (!loc) return;
     const q = loc.list[loc.index];
@@ -452,6 +468,11 @@ export function createStore(platform: Platform) {
   function moveWithin(id: string, delta: number) {
     const loc = locate(state.questions, id);
     if (!loc) return;
+    // Top-level questions move as groups (a Service type with its ports).
+    if (!loc.parent && !headOf(state.questions, loc.list[loc.index])) {
+      moveGroup(state.questions, id, delta);
+      return;
+    }
     const list = loc.list;
     const q = list[loc.index];
     let j = loc.index + delta;

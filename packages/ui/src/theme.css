@@ -83,6 +83,13 @@
   font: inherit;
   color: inherit;
 }
+/* Hosts such as the Rancher dashboard style every button globally (no wrapping, 40px line height). */
+.rqg button {
+  white-space: normal;
+  line-height: 1.3;
+  min-height: 0;
+  text-align: inherit;
+}
 .rqg input,
 .rqg select,
 .rqg textarea {

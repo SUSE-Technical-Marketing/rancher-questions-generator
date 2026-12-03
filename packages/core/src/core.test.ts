@@ -230,3 +230,21 @@ ingress:
     expect(qs[1]).toMatchObject({ variable: 'webui.service.nodePort', show_if: 'webui.service.type=NodePort||webui.service.type=LoadBalancer' });
   });
 });
+
+describe('quick-add groups', () => {
+  const values = parseValues('service:\n  type: ClusterIP\n  port: 80\n  nodePort: ""\ningress:\n  enabled: false\n  host: chat.local\n  tls: false\n');
+  it('adds the Service group with its node port', () => {
+    const qs = applyTemplate(TEMPLATES.find((t) => t.id === 'service')!, values);
+    expect(qs.map((q) => [q.variable, q.group, q.show_if ?? ''])).toEqual([
+      ['service.type', 'Networking', ''],
+      ['service.port', 'Networking', ''],
+      ['service.nodePort', 'Networking', 'service.type=NodePort||service.type=LoadBalancer'],
+    ]);
+  });
+  it('puts the Ingress group in its own section', () => {
+    const [q] = applyTemplate(TEMPLATES.find((t) => t.id === 'ingress')!, values);
+    expect(q).toMatchObject({ variable: 'ingress.enabled', group: 'Ingress', show_subquestion_if: true });
+    expect(q.subquestions?.map((s) => s.variable)).toEqual(['ingress.host', 'ingress.tls']);
+    expect(questionFor(values, 'ingress.host').group).toBe('Ingress');
+  });
+});

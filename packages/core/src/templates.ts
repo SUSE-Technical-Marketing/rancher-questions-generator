@@ -1,4 +1,5 @@
-import { NETWORKING_SECTION, questionFor } from './infer';
+import { INGRESS_SECTION, NETWORKING_SECTION, questionFor } from './infer';
+import { questionsForPick } from './suggest';
 import type { Question, QuestionType } from './types';
 import type { ParsedValues } from './values';
 
@@ -26,7 +27,7 @@ export const TEMPLATES: Template[] = [
   {
     id: 'service',
     name: 'Service',
-    description: 'Service type and port',
+    description: 'Service type and port, with node port and load balancer fields shown for those types',
     group: NETWORKING_SECTION,
     fields: [
       { path: 'service.type', label: 'Service Type', type: 'enum', options: ['ClusterIP', 'NodePort', 'LoadBalancer'], default: 'ClusterIP' },
@@ -36,8 +37,8 @@ export const TEMPLATES: Template[] = [
   {
     id: 'ingress',
     name: 'Ingress',
-    description: 'Expose the app with an Ingress and hostname',
-    group: NETWORKING_SECTION,
+    description: 'A switch that shows the ingress class, hostname and TLS',
+    group: INGRESS_SECTION,
     toggle: true,
     fields: [
       { path: 'ingress.enabled', label: 'Enable Ingress', type: 'boolean', default: false },
@@ -105,7 +106,24 @@ export function resolveField(values: ParsedValues, suffix: string): string | und
 }
 
 /** Build questions for a template against the loaded values. */
-export function applyTemplate(t: Template, values: ParsedValues): Question[] {
+export function applyTemplate(t: Template, values: ParsedValues, have: Set<string> = new Set()): Question[] {
+  // When the chart has the group's first setting, build the group from the chart's own
+  // values (its spellings, node port and load balancer fields, TLS) like picking it does.
+  const headPath = resolveField(values, t.fields[0].path);
+  if (headPath && values.byPath.has(headPath) && !headPath.includes('[')) {
+    const qs = questionsForPick(values, headPath, have);
+    if (qs.length > 1 || qs[0].subquestions?.length) {
+      const [first] = qs;
+      const f = t.fields[0];
+      first.label = f.label;
+      if (f.type === 'enum' && !first.options?.length && f.options) {
+        first.type = 'enum';
+        first.options = [...f.options];
+      }
+      if (first.default === undefined && f.default !== undefined) first.default = f.default;
+      return qs.map((q) => ({ ...q, group: t.group }));
+    }
+  }
   const qs = t.fields.map((f) => {
     const path = resolveField(values, f.path) ?? f.path;
     const inferred = values.byPath.has(path) ? questionFor(values, path) : ({ variable: path, type: 'string' } as Question);
