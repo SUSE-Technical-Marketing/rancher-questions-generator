@@ -552,7 +552,7 @@ const sourceLabel = computed(() => {
 
 <template>
   <div class="rqg app">
-    <header class="top">
+    <header class="top" :class="{ embedded: !platform.header }">
       <template v-if="platform.header">
         <img :src="logo" alt="SUSE" class="logo" />
         <h1>Questions generator</h1>
@@ -933,7 +933,7 @@ const sourceLabel = computed(() => {
       <span v-else-if="store.lastSaved.value">Saved in this browser at {{ store.lastSaved.value.toLocaleTimeString() }}</span>
       <span v-if="state.bp?.origin" class="origin">· {{ state.bp.origin }}</span>
       <span class="spacer" />
-      <span v-if="version">Server {{ version }}</span>
+      <span v-if="version">{{ platform.kind === 'standalone' ? `Server ${version}` : version }}</span>
     </footer>
     <InstallDialog
       v-if="installing && installInfo && platform.cluster"
@@ -1011,6 +1011,32 @@ h1 {
   background: #30ba78;
   color: #0c322c;
   border-color: #30ba78;
+}
+/* Inside Rancher: a light toolbar under Rancher's own header. */
+.top.embedded {
+  background: var(--rqg-surface);
+  color: var(--rqg-text);
+  border-bottom: 1px solid var(--rqg-border);
+  padding: 8px 12px;
+}
+.top.embedded .project-name {
+  border-color: var(--rqg-border) !important;
+  color: var(--rqg-text) !important;
+}
+.top.embedded .btn {
+  color: var(--rqg-text);
+  border-color: var(--rqg-border);
+}
+.top.embedded .btn:hover:not(:disabled) {
+  border-color: var(--rqg-accent);
+}
+.top.embedded .btn.primary-on-dark {
+  background: var(--rqg-primary);
+  color: var(--rqg-primary-text);
+  border-color: var(--rqg-primary);
+}
+.top.embedded .sep {
+  background: var(--rqg-border);
 }
 .sep {
   width: 1px;

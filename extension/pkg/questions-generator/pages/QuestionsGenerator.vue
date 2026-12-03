@@ -4,7 +4,7 @@ import { PLATFORM, QuestionsApp } from '@rqg/app';
 import { rancherPlatform } from '../platform';
 import pkg from '../package.json';
 
-provide(PLATFORM, rancherPlatform(`extension ${ pkg.version }`));
+provide(PLATFORM, rancherPlatform(`Extension ${ pkg.version }`));
 </script>
 
 <template>
@@ -38,9 +38,8 @@ provide(PLATFORM, rancherPlatform(`extension ${ pkg.version }`));
   --rqg-radius: var(--border-radius, 4px);
   --rqg-shadow: none;
 
-  /* Fill Rancher's main area. */
+  /* Fill the page below Rancher's header. */
   height: calc(100vh - var(--header-height, 55px));
-  margin: -20px;
   background: var(--rqg-bg);
 }
 </style>
