@@ -18,4 +18,14 @@ module.exports = function addSharedPackages(config) {
     yaml$:       path.join(here('yaml'), 'dist/index.js'),
   });
   config.resolve.symlinks = true;
+
+  // ts-loader finds no tsconfig for ../packages and would compile them to ES5, where
+  // for...of over a Map or Set (and spreading their iterators) silently does nothing.
+  for (const rule of config.module.rules) {
+    for (const use of rule.use ?? []) {
+      if (typeof use === 'object' && String(use.loader).includes('ts-loader')) {
+        use.options = { ...use.options, compilerOptions: { ...use.options?.compilerOptions, target: 'ES2020' } };
+      }
+    }
+  }
 };
