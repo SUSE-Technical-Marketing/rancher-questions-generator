@@ -284,7 +284,10 @@ export function createStore(platform: Platform) {
     state.answers = initialAnswers(plainQuestions.value, values.value.data);
   }
 
-  /** Questions to start a chart with: its own questions.yaml, else suggestions with common settings starred. */
+  /**
+   * Questions to start a chart with: its own questions.yaml, else none. Suggestions are only added on request
+   * (Suggest common questions).
+   */
   function questionsForChart(chart: LoadedChart) {
     let qs: EditQuestion[] = [];
     let extra: Record<string, unknown> | undefined;
@@ -293,14 +296,11 @@ export function createStore(platform: Platform) {
       qs = withIds(doc.questions);
       extra = doc.extra;
     } catch {
-      /* invalid questions.yaml in the chart: start from suggestions */
+      /* invalid questions.yaml in the chart: start blank */
     }
     const fromChart = qs.length > 0;
-    if (!fromChart) qs = withIds(suggestQuestions(parseValues(chart.valuesYaml), chart.valuesSchema));
     relink(qs);
-    const secs = initialSections(qs, fromChart);
-    if (!fromChart) pinCommon(qs, secs[0]);
-    return { questions: qs, sections: secs, extra, fromChart };
+    return { questions: qs, sections: initialSections(qs, fromChart), extra, fromChart };
   }
 
   /** Use a freshly loaded chart. Existing questions are kept unless there are none. */
@@ -310,7 +310,8 @@ export function createStore(platform: Platform) {
     if (state.name === 'Untitled') state.name = chart.metadata.name;
     const start = questionsForChart(chart);
     if (state.questions.length) {
-      state.pendingChartQuestions = { questions: start.questions, sections: start.sections };
+      // Offer the chart's own questions; a chart without any leaves the current questions alone.
+      state.pendingChartQuestions = start.fromChart ? { questions: start.questions, sections: start.sections } : undefined;
     } else {
       state.questions = start.questions;
       state.sections = start.sections;
