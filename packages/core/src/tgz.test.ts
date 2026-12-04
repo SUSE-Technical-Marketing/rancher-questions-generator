@@ -1,11 +1,14 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { chartFromTgz, untar } from './tgz';
 
+// A real chart archive from the backend's test data (not in the container build, which tests the web packages only).
+const FIXTURE = new URL('../../../backend/internal/chart/testdata/ollama-suse-0.1.23.tgz', import.meta.url);
+
 describe('chart archives', () => {
-  it('loads the chart files from a .tgz', async () => {
-    const data = readFileSync(new URL('../../../backend/internal/chart/testdata/ollama-suse-0.1.23.tgz', import.meta.url));
+  it.skipIf(!existsSync(FIXTURE))('loads the chart files from a .tgz', async () => {
+    const data = readFileSync(FIXTURE);
     const chart = await chartFromTgz(data);
     expect(chart.metadata.name).toMatch(/^ollama/);
     expect(chart.metadata.version).toBe('0.1.23');
