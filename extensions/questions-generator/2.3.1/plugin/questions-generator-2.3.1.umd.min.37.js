@@ -1,0 +1,2 @@
+(Array.isArray(("undefined"!==typeof self?self:this)["webpackChunkquestions_generator_2_3_1"])?("undefined"!==typeof self?self:this)["webpackChunkquestions_generator_2_3_1"]:("undefined"!==typeof self?self:this)["webpackChunkquestions_generator_2_3_1"]=[]).push([[37],{9037:function(e){const n=[{product:{qgen:"Questions Generator"}}];e.exports=n.length<=1?n[0]:n}}]);
+//# sourceMappingURL=questions-generator-2.3.1.umd.min.37.js.map

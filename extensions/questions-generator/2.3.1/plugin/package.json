@@ -1,0 +1,21 @@
+{
+  "name": "questions-generator",
+  "description": "Build Rancher questions.yaml forms for Helm charts and SUSE AI Factory blueprints",
+  "version": "2.3.1",
+  "private": false,
+  "license": "Apache-2.0",
+  "rancher": true,
+  "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNNC41IDMuNzVoMTVhMS43NSAxLjc1IDAgMCAxIDEuNzUgMS43NXYxMGExLjc1IDEuNzUgMCAwIDEtMS43NSAxLjc1SDEwbC00LjI1IDMuNXYtMy41SDQuNWExLjc1IDEuNzUgMCAwIDEtMS43NS0xLjc1di0xMEExLjc1IDEuNzUgMCAwIDEgNC41IDMuNzV6Ii8+PHBhdGggZD0iTTYuNSA4aDQiLz48cmVjdCB4PSIxMiIgeT0iNi43NSIgd2lkdGg9IjYiIGhlaWdodD0iMi41IiByeD0iLjUiLz48cGF0aCBkPSJNNi41IDEyLjc1aDQiLz48cmVjdCB4PSIxMiIgeT0iMTEuNSIgd2lkdGg9IjYiIGhlaWdodD0iMi41IiByeD0iLjUiLz48L3N2Zz4K",
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@vue/cli-plugin-babel": "5.0.9",
+    "@vue/cli-service": "5.0.8",
+    "@vue/cli-plugin-typescript": "5.0.9"
+  },
+  "files": [
+    "**/*"
+  ],
+  "main": "questions-generator-2.3.1.umd.min.js"
+}

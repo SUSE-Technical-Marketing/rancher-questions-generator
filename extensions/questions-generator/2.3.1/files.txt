@@ -1,0 +1,11 @@
+plugin/img/icon.52464387.svg
+plugin/img/suse-logo-dark.7af4e30d.svg
+plugin/package.json
+plugin/questions-generator-2.3.1.umd.min.37.js
+plugin/questions-generator-2.3.1.umd.min.37.js.map
+plugin/questions-generator-2.3.1.umd.min.714.js
+plugin/questions-generator-2.3.1.umd.min.714.js.map
+plugin/questions-generator-2.3.1.umd.min.890.js
+plugin/questions-generator-2.3.1.umd.min.890.js.map
+plugin/questions-generator-2.3.1.umd.min.js
+plugin/questions-generator-2.3.1.umd.min.js.map
