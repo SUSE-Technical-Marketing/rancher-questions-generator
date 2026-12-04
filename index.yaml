@@ -5,8 +5,30 @@ entries:
       catalog.cattle.io/display-name: Questions Generator
       catalog.cattle.io/os: linux
     apiVersion: v2
+    appVersion: 2.3.0
+    created: "2026-12-04T23:04:21.653041582Z"
+    description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
+      blueprints
+    digest: 036ab4791c61ba93ddfae16383bea00f4d96de678986806b0c8e87121bd04710
+    home: https://github.com/SUSE-Technical-Marketing/rancher-questions-generator
+    keywords:
+    - rancher
+    - helm
+    - questions
+    - ai-factory
+    name: rancher-questions-generator
+    sources:
+    - https://github.com/SUSE-Technical-Marketing/rancher-questions-generator
+    type: application
+    urls:
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-2.3.0.tgz
+    version: 2.3.0
+  - annotations:
+      catalog.cattle.io/display-name: Questions Generator
+      catalog.cattle.io/os: linux
+    apiVersion: v2
     appVersion: 2.2.0
-    created: "2026-12-03T18:00:20.449568347Z"
+    created: "2026-12-04T23:04:21.652470833Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: ff23170335182d488e41f0b8d893e1699a740880ac5cf3ea178b90b206a99b3b
@@ -21,14 +43,14 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-2.2.0.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-2.2.0.tgz
     version: 2.2.0
   - annotations:
       catalog.cattle.io/display-name: Questions Generator
       catalog.cattle.io/os: linux
     apiVersion: v2
     appVersion: 2.1.0
-    created: "2026-12-03T18:00:20.449199191Z"
+    created: "2026-12-04T23:04:21.650405238Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: 232500e4d1d3156e033da24ed13a576ff406ae17377a6ff05d4c5395b0a15c7d
@@ -43,14 +65,14 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-2.1.0.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-2.1.0.tgz
     version: 2.1.0
   - annotations:
       catalog.cattle.io/display-name: Questions Generator
       catalog.cattle.io/os: linux
     apiVersion: v2
     appVersion: 2.0.1
-    created: "2026-12-03T18:00:20.448189287Z"
+    created: "2026-12-04T23:04:21.649998415Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: 7bff9c61f33a07672f6c60398e33c54d8fffe563155d28fd065c9c56f273379b
@@ -65,14 +87,14 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-2.0.1.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-2.0.1.tgz
     version: 2.0.1
   - annotations:
       catalog.cattle.io/display-name: Questions Generator
       catalog.cattle.io/os: linux
     apiVersion: v2
     appVersion: 2.0.0
-    created: "2026-12-03T18:00:20.447865469Z"
+    created: "2026-12-04T23:04:21.649632905Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: be861a054fc651b2af62698d4b9218c9132f0441f2f0be29e524425032e4b485
@@ -87,11 +109,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-2.0.0.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-2.0.0.tgz
     version: 2.0.0
   - apiVersion: v2
     appVersion: 1.9.1
-    created: "2026-12-03T18:00:20.447558917Z"
+    created: "2026-12-04T23:04:21.649311581Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -113,11 +135,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.9.1.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.9.1.tgz
     version: 1.9.1
   - apiVersion: v2
     appVersion: 1.9.0
-    created: "2026-12-03T18:00:20.447238163Z"
+    created: "2026-12-04T23:04:21.648841613Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -139,11 +161,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.9.0.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.9.0.tgz
     version: 1.9.0
   - apiVersion: v2
     appVersion: 1.8.4
-    created: "2026-12-03T18:00:20.446890018Z"
+    created: "2026-12-04T23:04:21.648402452Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -165,11 +187,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.8.4.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.8.4.tgz
     version: 1.8.4
   - apiVersion: v2
     appVersion: 1.8.3
-    created: "2026-12-03T18:00:20.446509514Z"
+    created: "2026-12-04T23:04:21.647928879Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -191,11 +213,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.8.3.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.8.3.tgz
     version: 1.8.3
   - apiVersion: v2
     appVersion: 1.8.2
-    created: "2026-12-03T18:00:20.446018304Z"
+    created: "2026-12-04T23:04:21.647488446Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -217,11 +239,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.8.2.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.8.2.tgz
     version: 1.8.2
   - apiVersion: v2
     appVersion: 1.8.1
-    created: "2026-12-03T18:00:20.445504078Z"
+    created: "2026-12-04T23:04:21.64704642Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -243,11 +265,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.8.1.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.8.1.tgz
     version: 1.8.1
   - apiVersion: v2
     appVersion: 1.8.0
-    created: "2026-12-03T18:00:20.445145798Z"
+    created: "2026-12-04T23:04:21.646557554Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -269,11 +291,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.8.0.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.8.0.tgz
     version: 1.8.0
   - apiVersion: v2
     appVersion: 1.7.0
-    created: "2026-12-03T18:00:20.444739455Z"
+    created: "2026-12-04T23:04:21.645990501Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -295,11 +317,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.7.0.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.7.0.tgz
     version: 1.7.0
   - apiVersion: v2
     appVersion: 1.6.0
-    created: "2026-12-03T18:00:20.444333523Z"
+    created: "2026-12-04T23:04:21.645466171Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -321,11 +343,11 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.6.0.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.6.0.tgz
     version: 1.6.0
   - apiVersion: v2
     appVersion: 1.5.0
-    created: "2026-12-03T18:00:20.443964166Z"
+    created: "2026-12-04T23:04:21.644917325Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -347,6 +369,6 @@ entries:
     - https://github.com/wiredquill/rancher-questions-generator
     type: application
     urls:
-    - https://wiredquill.github.io/rancher-questions-generator/rancher-questions-generator-1.5.0.tgz
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.5.0.tgz
     version: 1.5.0
-generated: "2026-12-03T18:00:20.443306264Z"
+generated: "2026-12-04T23:04:21.644125042Z"
