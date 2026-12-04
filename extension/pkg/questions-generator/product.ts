@@ -5,7 +5,8 @@ export function init($plugin: IPlugin, store: any): void {
   const { product } = $plugin.DSL(store, PRODUCT);
 
   product({
-    icon:                'file',
+    // Rancher tints the menu SVG to the theme.
+    svg:                 require('./icon.svg'),
     inStore:             'management',
     isMultiClusterApp:   true,
     showClusterSwitcher: false,

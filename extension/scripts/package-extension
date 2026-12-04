@@ -59,6 +59,6 @@ mkdir -p "$TMP/index"
 cp "$TMP/pkg/$PKG-$VERSION.tgz" "$TMP/index/"
 MERGE=()
 [ -f "$OUT/index.yaml" ] && MERGE=(--merge "$OUT/index.yaml")
-helm repo index "$TMP/index" --url "$URL/assets/$PKG" "${MERGE[@]}"
+helm repo index "$TMP/index" --url "$URL/assets/$PKG" ${MERGE[@]+"${MERGE[@]}"}
 cp "$TMP/index/index.yaml" "$OUT/index.yaml"
 echo "Added $PKG $VERSION to $OUT"
