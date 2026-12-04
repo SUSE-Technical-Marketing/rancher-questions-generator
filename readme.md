@@ -74,8 +74,8 @@ without any setup; private registries need credentials (see
   uploaded archive.
 - **Works on your local charts:** open a chart folder, or any folder that contains charts, and in Chrome or Edge save
   `questions.yaml` straight back into the chart folder. Files are read in the browser and never uploaded.
-- **Starts you off well:** keeps the chart's existing `questions.yaml`, or suggests questions for common settings
-  (service, ingress, storage, resources, GPU), including inside umbrella charts. Comments in `values.yaml` become
+- **Starts you off well:** keeps the chart's existing `questions.yaml`, or starts blank. **Suggest common questions**
+  adds questions for common settings (service, ingress, storage, resources, GPU), including inside umbrella charts. Comments in `values.yaml` become
   descriptions, and `values.schema.json` sets types, enums and limits.
 - **Edits visually:** drag questions between sections, rename sections in place, set `show_if` conditions and
   subquestions, quick-add templates. Service and ingress questions live in a predefined Networking section.
