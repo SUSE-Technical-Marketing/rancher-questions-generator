@@ -240,6 +240,31 @@ export function toSetupQuestions(component: string, questions: Question[]): Ques
   return out;
 }
 
+/**
+ * Subquestions as top-level questions right after their parent, shown with
+ * show_if="<parent>=<show_subquestion_if>" (AI Factory's setup form always
+ * shows subquestions). Other properties, such as editor ids, are kept.
+ */
+export function flattenSubquestions<T extends Question>(questions: T[]): { questions: T[]; changed: number } {
+  let changed = 0;
+  const out: T[] = [];
+  for (const q of questions) {
+    if (!q.subquestions?.length) {
+      out.push(q);
+      continue;
+    }
+    const { subquestions, show_subquestion_if, ...parent } = q;
+    out.push(parent as T);
+    const cond = `${q.variable}=${String(show_subquestion_if ?? 'true')}`;
+    for (const sub of subquestions as T[]) {
+      changed++;
+      const show_if = [q.show_if, cond, sub.show_if].filter(Boolean).join('&&');
+      out.push({ ...sub, group: sub.group ?? q.group, show_if });
+    }
+  }
+  return { questions: out, changed };
+}
+
 /** Problems AI Factory would reject in the setup form: questions must target a component. */
 export function validateSetupQuestions(doc: QuestionsDoc, components: string[]): Issue[] {
   const issues: Issue[] = [];

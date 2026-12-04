@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
+  flattenSubquestions,
   qualifyShowIf,
   setupLabel,
   toSetupQuestions,
@@ -294,6 +295,21 @@ describe('copying component questions into the setup form', () => {
       { variable: 'ollama.ingress.enabled', label: 'ollama: Enable Ingress', type: 'boolean', group: 'Networking' },
       { variable: 'ollama.ingress.host', label: 'ollama: Host', type: 'hostname', group: 'Networking', show_if: 'ollama.ingress.enabled=true' },
       { variable: 'ollama.service.nodePort', label: 'ollama: Node port', type: 'int', show_if: 'ollama.service.type=NodePort' },
+    ]);
+  });
+});
+
+describe('flattening setup subquestions', () => {
+  it('makes subquestions show_if questions after their parent, keeping extra keys', () => {
+    const r = flattenSubquestions([
+      { _id: 'a', variable: 'x.ingress.enabled', type: 'boolean', group: 'Net', show_subquestion_if: true, subquestions: [{ _id: 'b', variable: 'x.ingress.host', type: 'hostname' }] },
+      { _id: 'c', variable: 'x.y', type: 'string' },
+    ] as (Question & { _id: string })[]);
+    expect(r.changed).toBe(1);
+    expect(r.questions).toEqual([
+      { _id: 'a', variable: 'x.ingress.enabled', type: 'boolean', group: 'Net' },
+      { _id: 'b', variable: 'x.ingress.host', type: 'hostname', group: 'Net', show_if: 'x.ingress.enabled=true' },
+      { _id: 'c', variable: 'x.y', type: 'string' },
     ]);
   });
 });

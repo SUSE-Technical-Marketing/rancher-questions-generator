@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { stringify } from 'yaml';
 import { answersToValues, evalShowIf, subquestionsVisible, type Answers, type Question } from '@rqg/core';
 import { groupsOf } from './model';
 
-const props = defineProps<{ questions: Question[]; values: Record<string, unknown>; storageClasses?: string[]; /** What the values are, e.g. "chart" or "blueprint". */ defaultsLabel?: string }>();
+const props = defineProps<{
+  questions: Question[];
+  values: Record<string, unknown>;
+  storageClasses?: string[];
+  /** What the values are, e.g. "chart" or "blueprint". */
+  defaultsLabel?: string;
+  /** The question selected in the editor: show its group and highlight it. */
+  focus?: { variable: string; group?: string };
+}>();
 const answers = defineModel<Answers>('answers', { required: true });
 
 const groups = computed(() => groupsOf(props.questions));
@@ -31,6 +39,37 @@ function set(q: Question, v: string | boolean) {
 const asText = (q: Question) => (answers.value[q.variable] === undefined ? '' : String(answers.value[q.variable]));
 const asBool = (q: Question) => answers.value[q.variable] === true || answers.value[q.variable] === 'true';
 
+// Follow the selected question.
+const root = ref<HTMLElement>();
+const focused = computed(() => props.focus?.variable);
+/** Why the focused question is not on screen, if it is hidden. */
+const hiddenWhy = computed(() => {
+  const f = props.focus;
+  if (!f?.variable) return undefined;
+  for (const q of props.questions) {
+    if ((q.group || 'General') !== tab.value) continue;
+    if (q.variable === f.variable) return visible(q) ? undefined : `hidden until ${q.show_if}`;
+    const sub = q.subquestions?.find((x) => x.variable === f.variable);
+    if (!sub) continue;
+    if (!visible(q)) return `hidden until ${q.show_if}`;
+    if (!subquestionsVisible(q, answers.value)) return `shown when ${q.label || q.variable} is ${String(q.show_subquestion_if ?? true)}`;
+    return visible(sub) ? undefined : `hidden until ${sub.show_if}`;
+  }
+  return undefined;
+});
+watch(
+  () => [props.focus?.variable, props.focus?.group] as const,
+  async ([variable, group]) => {
+    if (!variable) return;
+    const g = group && groups.value.includes(group) ? group : props.questions.find((q) => q.variable === variable || q.subquestions?.some((s) => s.variable === variable))?.group || 'General';
+    if (groups.value.includes(g)) tab.value = g;
+    await nextTick();
+    const el = [...(root.value?.querySelectorAll<HTMLElement>('[data-var]') ?? [])].find((e) => e.dataset.var === variable);
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  },
+  { immediate: true },
+);
+
 const RESOURCE_PICKERS: Partial<Record<Question['type'], string>> = {
   pvc: 'PersistentVolumeClaim',
   secret: 'Secret',
@@ -39,7 +78,7 @@ const RESOURCE_PICKERS: Partial<Record<Question['type'], string>> = {
 </script>
 
 <template>
-  <div class="form-preview">
+  <div ref="root" class="form-preview">
     <p v-if="!questions.length" class="muted">Add questions to preview the install form.</p>
     <div v-else class="layout">
       <nav class="tabs" aria-label="Question groups">
@@ -47,10 +86,11 @@ const RESOURCE_PICKERS: Partial<Record<Question['type'], string>> = {
       </nav>
       <div class="fields">
         <h3>{{ tab }}</h3>
+        <p v-if="hiddenWhy" class="hidden-note">The selected question is not shown: {{ hiddenWhy }}.</p>
         <template v-for="q in inTab" :key="q.variable + q.label">
           <div class="q">
             <template v-for="(item, i) in [q, ...(subquestionsVisible(q, answers) ? q.subquestions!.filter(visible) : [])]" :key="item.variable">
-              <div class="input" :class="{ nested: i > 0 }">
+              <div class="input" :class="{ nested: i > 0, focused: item.variable === focused }" :data-var="item.variable">
                 <label v-if="item.type === 'boolean'" class="check">
                   <input type="checkbox" :checked="asBool(item)" @change="set(item, ($event.target as HTMLInputElement).checked)" />
                   <span>{{ item.label || item.variable }}</span>
@@ -140,6 +180,24 @@ const RESOURCE_PICKERS: Partial<Record<Question['type'], string>> = {
   display: grid;
   gap: 4px;
   margin-bottom: 8px;
+}
+.input.focused {
+  margin-left: -8px;
+  margin-right: -8px;
+  padding: 6px 8px;
+  border-radius: var(--rqg-radius);
+  background: var(--rqg-selected);
+  box-shadow: inset 3px 0 0 var(--rqg-accent);
+}
+.input.nested.focused {
+  margin-left: 8px;
+}
+.hidden-note {
+  margin: -4px 0 12px;
+  padding: 6px 8px;
+  border-radius: var(--rqg-radius);
+  background: var(--rqg-surface-2);
+  font-size: 12.5px;
 }
 .input .field {
   margin-bottom: 0;
