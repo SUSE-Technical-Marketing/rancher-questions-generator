@@ -28,6 +28,8 @@ type Server struct {
 	MaxUpload int64
 	// Secrets lets the UI pick Kubernetes Secrets for credentials; may be nil.
 	Secrets *SecretAccess
+	// Cluster lets the UI install Blueprints; may be nil.
+	Cluster *ClusterAccess
 }
 
 // Handler returns the HTTP handler.
@@ -38,6 +40,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/repositories/charts", s.listCharts)
 	mux.HandleFunc("GET /api/secrets", s.listSecrets)
 	mux.HandleFunc("POST /api/repositories/secret", s.useSecret)
+	mux.HandleFunc("GET /api/cluster", s.clusterStatus)
+	mux.HandleFunc("POST /api/cluster/blueprints", s.installBlueprint)
 	mux.HandleFunc("POST /api/charts/versions", s.chartVersions)
 	mux.HandleFunc("POST /api/charts/load", s.loadChart)
 	mux.HandleFunc("POST /api/charts/upload", s.uploadChart)

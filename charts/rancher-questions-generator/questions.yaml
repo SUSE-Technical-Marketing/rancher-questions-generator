@@ -58,6 +58,12 @@ questions:
         label: Also Read Secrets In
         description: Optional, comma-separated namespaces that hold pull Secrets (for example where AI Factory workloads run). Every Secret in them becomes readable by this server.
         type: string
+  - variable: blueprintInstall.enabled
+    label: Install Blueprints from the UI
+    description: Only when this cluster runs SUSE AI Factory (Rancher's local cluster). Lets the generator create and update Blueprints here.
+    type: boolean
+    default: false
+    group: Repositories
   - variable: credentials.application-collection.existingSecret
     label: Application Collection Secret
     description: Secret in this namespace for SUSE Application Collection (dp.apps.rancher.io), with "username" and "password" (access token) keys, or an image pull Secret. It may be created after install.

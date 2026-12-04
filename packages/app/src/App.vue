@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue';
-import { humanize, serializeProject, TEMPLATES, type RepositoryInfo, type ChartRef, type LoadedChart, type NewBlueprintOptions, type BlueprintValues } from '@rqg/core';
+import { humanize, parseBlueprintFile, serializeProject, TEMPLATES, type RepositoryInfo, type ChartRef, type LoadedChart, type NewBlueprintOptions, type BlueprintValues } from '@rqg/core';
 import { FormPreview, QuestionEditor, QuestionList, ValuesTree, linkedCopies, locate, sectionOf, stripIds } from '@rqg/ui';
 import SourcePanel from './SourcePanel.vue';
 import BlueprintSource, { type ImportOrigin } from './BlueprintSource.vue';
@@ -8,8 +8,9 @@ import BlueprintBar from './BlueprintBar.vue';
 import BlueprintDialog from './BlueprintDialog.vue';
 import ComponentPanel from './ComponentPanel.vue';
 import SetupPanel from './SetupPanel.vue';
+import InstallDialog from './InstallDialog.vue';
 import logo from './assets/suse-logo-dark.svg';
-import { httpSource, serverVersion } from './api';
+import { usePlatform } from './platform';
 import { createStore } from './store';
 import {
   canSaveFiles,
@@ -30,7 +31,8 @@ import {
   type YamlFileHandle,
 } from './localFolder';
 
-const store = createStore();
+const platform = usePlatform();
+const store = createStore(platform);
 const { state } = store;
 
 type RightTab = 'edit' | 'preview' | 'yaml' | 'workload';
@@ -311,6 +313,28 @@ function repoChanged(r: RepositoryInfo) {
   else say(`${r.name} no longer uses a picked Secret.`);
 }
 
+// Install the blueprint into the cluster where AI Factory runs.
+const installing = ref(false);
+const installInfo = computed(() => {
+  if (!installing.value) return undefined;
+  const yaml = store.blueprintYaml.value;
+  try {
+    const file = parseBlueprintFile(yaml);
+    const b = file.blueprints[0].blueprint;
+    return { yaml, name: b.metadata.name ?? '', displayName: b.spec.displayName, version: b.spec.version, source: b.spec.source as string | undefined, skippedRepos: file.clusterRepos.length };
+  } catch {
+    return { yaml, name: '', displayName: '', version: '', source: undefined, skippedRepos: 0 };
+  }
+});
+function onInstalled(name: string, created: boolean) {
+  say(`${created ? 'Created' : 'Updated'} Blueprint ${name} in the cluster.`);
+}
+
+function addValue(path: string) {
+  const n = store.addPath(path);
+  if (n > 1) say(`Added ${n} questions: ${path.split('.').pop()} and the settings that go with it.`);
+}
+
 function removeChartFolder(name: string) {
   store.removeChartFolder(name);
   savedFolders.value = savedFolders.value.filter((f) => f.name !== name);
@@ -430,8 +454,8 @@ onMounted(async () => {
       savedFolders.value = h.folders;
     }
   }
-  version.value = await serverVersion();
-  repoInfos.value = await httpSource.listRepositories().catch(() => []);
+  version.value = await platform.version?.();
+  repoInfos.value = await platform.charts.listRepositories().catch(() => []);
 });
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey);
@@ -533,9 +557,11 @@ const sourceLabel = computed(() => {
 
 <template>
   <div class="rqg app">
-    <header class="top">
-      <img :src="logo" alt="SUSE" class="logo" />
-      <h1>Questions generator</h1>
+    <header class="top" :class="{ embedded: !platform.header }">
+      <template v-if="platform.header">
+        <img :src="logo" alt="SUSE" class="logo" />
+        <h1>Questions generator</h1>
+      </template>
       <input v-model="state.name" class="project-name" aria-label="Project name" />
       <nav class="actions" aria-label="Project">
         <button class="btn small" @click="newSession">New</button>
@@ -570,6 +596,15 @@ const sourceLabel = computed(() => {
             {{ blueprintFile ? `Save ${blueprintFile.name}` : 'Save blueprint as…' }}
           </button>
           <button v-if="canSaveFiles && blueprintFile" class="btn small" title="Save the blueprint to a new file" @click="saveBlueprint(true)">Save as…</button>
+          <button
+            v-if="platform.cluster"
+            class="btn small"
+            :disabled="!!loadingCount"
+            :title="loadingCount ? 'Wait for the charts to download' : 'Create or update this Blueprint in the cluster where AI Factory runs'"
+            @click="installing = true"
+          >
+            Install to cluster…
+          </button>
           <button class="btn small" :class="{ 'primary-on-dark': !blueprintFile }" :disabled="!!loadingCount" :title="loadingCount ? 'Wait for the charts to download' : ''" @click="downloadBlueprint">
             Download blueprint
           </button>
@@ -678,7 +713,7 @@ const sourceLabel = computed(() => {
         <div v-if="state.chart && !adding" class="card grow">
           <h2>Values</h2>
           <p v-if="store.values.value.errors.length" class="error-box">values.yaml has errors: {{ store.values.value.errors[0] }}</p>
-          <ValuesTree :tree="store.values.value.tree" :used="store.used.value" :marked="store.blueprintPaths.value" marked-label="blueprint" @add="store.addPath" />
+          <ValuesTree :tree="store.values.value.tree" :used="store.used.value" :marked="store.blueprintPaths.value" marked-label="blueprint" @add="addValue" />
         </div>
       </aside>
 
@@ -903,8 +938,21 @@ const sourceLabel = computed(() => {
       <span v-else-if="store.lastSaved.value">Saved in this browser at {{ store.lastSaved.value.toLocaleTimeString() }}</span>
       <span v-if="state.bp?.origin" class="origin">· {{ state.bp.origin }}</span>
       <span class="spacer" />
-      <span v-if="version">Server {{ version }}</span>
+      <span v-if="version">{{ platform.kind === 'standalone' ? `Server ${version}` : version }}</span>
     </footer>
+    <InstallDialog
+      v-if="installing && installInfo && platform.cluster"
+      :target="platform.cluster"
+      :yaml="installInfo.yaml"
+      :name="installInfo.name"
+      :display-name="installInfo.displayName"
+      :version="installInfo.version"
+      :source="installInfo.source"
+      :skipped-repos="installInfo.skippedRepos"
+      :issues="store.blueprintIssues.value"
+      @installed="onInstalled"
+      @close="installing = false"
+    />
     <BlueprintDialog
       v-if="bpDialog"
       :mode="bpDialog"
@@ -918,18 +966,6 @@ const sourceLabel = computed(() => {
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>
 </template>
-
-<style>
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-}
-body {
-  background: var(--rqg-bg);
-}
-</style>
 
 <style scoped>
 .app {
@@ -981,6 +1017,32 @@ h1 {
   background: #30ba78;
   color: #0c322c;
   border-color: #30ba78;
+}
+/* Inside Rancher: a light toolbar under Rancher's own header. */
+.top.embedded {
+  background: var(--rqg-surface);
+  color: var(--rqg-text);
+  border-bottom: 1px solid var(--rqg-border);
+  padding: 8px 12px;
+}
+.top.embedded .project-name {
+  border-color: var(--rqg-border) !important;
+  color: var(--rqg-text) !important;
+}
+.top.embedded .btn {
+  color: var(--rqg-text);
+  border-color: var(--rqg-border);
+}
+.top.embedded .btn:hover:not(:disabled) {
+  border-color: var(--rqg-accent);
+}
+.top.embedded .btn.primary-on-dark {
+  background: var(--rqg-primary);
+  color: var(--rqg-primary-text);
+  border-color: var(--rqg-primary);
+}
+.top.embedded .sep {
+  background: var(--rqg-border);
 }
 .sep {
   width: 1px;
@@ -1209,12 +1271,14 @@ code {
 }
 .load-kind {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 .load-kind button {
   display: grid;
   gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: left;
   padding: 10px 12px;
   border-radius: 8px;

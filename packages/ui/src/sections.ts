@@ -29,7 +29,83 @@ export function initialSections(qs: EditQuestion[], hadChartQuestions: boolean):
 /** Questions in output order: grouped by section order, stable within a section. */
 export function orderBySections(qs: EditQuestion[], sections: string[]): EditQuestion[] {
   const order = effectiveSections(qs, sections);
-  return [...qs].sort((a, b) => order.indexOf(sectionOf(a)) - order.indexOf(sectionOf(b)));
+  return groupOrder([...qs].sort((a, b) => order.indexOf(sectionOf(a)) - order.indexOf(sectionOf(b))));
+}
+
+// Groups -----------------------------------------------------------------------
+//
+// A question and the questions in its section that are shown only through it
+// (every show_if condition tests its variable) form a group: a Service type
+// with its node port and load balancer fields, or an Ingress switch with its
+// host when subquestions cannot be used. Groups move, star and delete together.
+
+/** Variables a show_if expression tests. */
+export function showIfVariables(expr: string | undefined): string[] {
+  if (!expr) return [];
+  return expr
+    .split(/&&|\|\|/)
+    .map((t) => t.trim().match(/^([^=!\s]+)\s*!?=/)?.[1])
+    .filter((v): v is string => !!v);
+}
+
+/** The questions in q's section that are shown only through q. */
+export function dependentsOf(qs: EditQuestion[], q: EditQuestion): EditQuestion[] {
+  if (!q.variable || !qs.includes(q)) return [];
+  const section = sectionOf(q);
+  return qs.filter((x) => {
+    if (x === q || sectionOf(x) !== section) return false;
+    const vars = showIfVariables(x.show_if);
+    return vars.length > 0 && vars.every((v) => v === q.variable);
+  });
+}
+
+/** The question in the same section that q is shown through, if any. */
+export function headOf(qs: EditQuestion[], q: EditQuestion): EditQuestion | undefined {
+  if (!qs.includes(q)) return undefined;
+  const vars = showIfVariables(q.show_if);
+  if (!vars.length || vars.some((v) => v !== vars[0])) return undefined;
+  return qs.find((x) => x !== q && x.variable === vars[0] && sectionOf(x) === sectionOf(q) && !headOf(qs, x));
+}
+
+/** Keep each group together: its dependents right after the question they depend on. */
+export function groupOrder(qs: EditQuestion[]): EditQuestion[] {
+  const out: EditQuestion[] = [];
+  const placed = new Set<EditQuestion>();
+  for (const q of qs) {
+    if (placed.has(q) || headOf(qs, q)) continue;
+    out.push(q);
+    placed.add(q);
+    for (const d of dependentsOf(qs, q)) {
+      if (!placed.has(d)) {
+        out.push(d);
+        placed.add(d);
+      }
+    }
+  }
+  // Dependents whose question is gone or elsewhere keep their place at the end.
+  for (const q of qs) if (!placed.has(q)) out.push(q);
+  return out;
+}
+
+/** Move a question and its group up or down past the neighbouring group in its section. */
+export function moveGroup(qs: EditQuestion[], id: string, delta: number): boolean {
+  const q = qs.find((x) => x._id === id);
+  if (!q) return false;
+  const section = sectionOf(q);
+  const heads = qs.filter((x) => sectionOf(x) === section && !headOf(qs, x));
+  const i = heads.indexOf(q);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= heads.length) return false;
+  const block = (h: EditQuestion) => [h, ...dependentsOf(qs, h)];
+  const [a, b] = delta < 0 ? [heads[j], q] : [q, heads[j]];
+  const blockA = block(a);
+  const blockB = block(b);
+  const start = Math.min(...[...blockA, ...blockB].map((x) => qs.indexOf(x)));
+  const rest = qs.filter((x) => !blockA.includes(x) && !blockB.includes(x));
+  const before = qs.slice(0, start).filter((x) => rest.includes(x));
+  const after = rest.filter((x) => !before.includes(x));
+  qs.splice(0, qs.length, ...before, ...blockB, ...blockA, ...after);
+  return true;
 }
 
 function cleanupParent(parent: EditQuestion | undefined) {
@@ -50,7 +126,18 @@ export function moveQuestion(qs: EditQuestion[], id: string, target: DropTarget)
   const src = locate(qs, id);
   if (!src) return false;
   const q = src.list[src.index];
+  // A group moves together: its dependents follow the question they depend on.
+  const deps = src.parent ? [] : dependentsOf(qs, q);
+  if ('beforeId' in target && deps.some((d) => d._id === target.beforeId)) return false;
+  const moved = moveOne(qs, src, q, id, target);
+  if (moved && deps.length) {
+    for (const d of deps) qs.splice(qs.indexOf(d), 1);
+    qs.splice(qs.indexOf(q) + 1, 0, ...deps.map((d) => Object.assign(d, { group: q.group })));
+  }
+  return moved;
+}
 
+function moveOne(qs: EditQuestion[], src: NonNullable<ReturnType<typeof locate>>, q: EditQuestion, id: string, target: DropTarget): boolean {
   if ('beforeId' in target) {
     if (target.beforeId === id) return false;
     const dst = locate(qs, target.beforeId);
@@ -153,6 +240,28 @@ export function pinToTop(qs: EditQuestion[], id: string, top: string): EditQuest
   });
   qs.splice(last + 1, 0, copy);
   return copy;
+}
+
+/** Show a question and its group on the top page. Returns the head's copy. */
+export function pinGroupToTop(qs: EditQuestion[], id: string, top: string): EditQuestion | undefined {
+  const loc = locate(qs, id);
+  if (!loc) return undefined;
+  const deps = loc.parent ? [] : dependentsOf(qs, loc.list[loc.index]);
+  const copy = pinToTop(qs, id, top);
+  for (const d of deps) pinToTop(qs, d._id, top);
+  return copy;
+}
+
+/** Remove a question's top-page copy and its group's copies. */
+export function unpinGroupFromTop(qs: EditQuestion[], id: string, top: string): boolean {
+  const loc = locate(qs, id);
+  if (!loc) return false;
+  const q = loc.list[loc.index];
+  const copy = isTopPageCopy(qs, q, top) ? q : linkedCopies(qs, q).find((c) => isTopLevel(qs, c) && sectionOf(c) === top);
+  const deps = copy && !loc.parent ? dependentsOf(qs, copy) : [];
+  const done = unpinFromTop(qs, id, top);
+  for (const d of deps) if (qs.includes(d)) unpinFromTop(qs, d._id, top);
+  return done;
 }
 
 /** Remove a question's top-page copy (or, if it is the copy, remove it). */

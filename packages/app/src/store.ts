@@ -25,7 +25,7 @@ import {
   parseProject,
   parseQuestionsYaml,
   parseValues,
-  questionFor,
+  questionsForPick,
   serializeBlueprint,
   serializeProject,
   flattenSubquestions,
@@ -68,6 +68,11 @@ import {
   newId,
   orderBySections,
   pinToTop,
+  pinGroupToTop,
+  unpinGroupFromTop,
+  dependentsOf,
+  headOf,
+  moveGroup,
   relink,
   renameSection as renameSectionIn,
   sectionOf,
@@ -77,7 +82,7 @@ import {
   withIds,
   type EditQuestion,
 } from '@rqg/ui';
-import { httpSource } from './api';
+import type { Platform } from './platform';
 import type { PickedFolder } from './localFolder';
 
 const STORAGE_KEY = 'rqg.project.v1';
@@ -89,6 +94,17 @@ function readSaved(): Project | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Editing Blueprint details once copied the dialog's chartRepo and values
+ * options into spec, which the Blueprint CRD rejects. Drop them.
+ */
+function withoutStrayFields<T extends { blueprint: Blueprint } | undefined>(bp: T): T {
+  const spec = bp?.blueprint.spec as (Record<string, unknown> & Blueprint['spec']) | undefined;
+  if (!bp || !spec || (typeof spec.values !== 'string' && typeof spec.chartRepo !== 'string')) return bp;
+  const { values: _v, chartRepo: _r, ...rest } = spec;
+  return { ...bp, blueprint: { ...bp.blueprint, spec: typeof _v === 'string' || typeof _r === 'string' ? (rest as Blueprint['spec']) : spec } };
 }
 
 /** A blueprint component while editing, with its download status. */
@@ -119,7 +135,8 @@ const SETUP_KEY = '\u0000setup';
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Application state for one editing session. */
-export function createStore() {
+export function createStore(platform: Platform) {
+  const httpSource = platform.charts;
   const saved = readSaved();
   const state = reactive({
     name: saved?.name ?? 'Untitled',
@@ -133,7 +150,7 @@ export function createStore() {
     /** Set when a chart was loaded on top of existing questions. */
     pendingChartQuestions: undefined as { questions: EditQuestion[]; sections: string[] } | undefined,
     /** Set while editing an AI Factory blueprint; the editor shows its active component. */
-    bp: saved?.blueprint as BlueprintState | undefined,
+    bp: withoutStrayFields(saved?.blueprint as BlueprintState | undefined),
   });
 
   const values = computed(() => parseValues(state.chart?.valuesYaml ?? ''));
@@ -333,12 +350,17 @@ export function createStore() {
     }
   }
 
+  /** Add a question for a value, with the ones that belong with it (Service type: ports; Ingress: host, class, TLS). */
   function addPath(path: string) {
-    const q = { ...questionFor(values.value, path), _id: newId() } as EditQuestion;
-    labelForSetup([q]);
-    state.questions.push(q);
-    state.selected = q._id;
-    if (state.answers[path] === undefined) state.answers = { ...state.answers, [path]: q.default };
+    const added = forSetup(withIds(questionsForPick(values.value, path, used.value, state.chart?.valuesSchema)));
+    state.questions.push(...added);
+    state.selected = added[0]?._id;
+    const answers = { ...state.answers };
+    for (const q of added.flatMap((x) => [x, ...(x.subquestions ?? [])])) {
+      if (answers[q.variable] === undefined) answers[q.variable] = q.default;
+    }
+    state.answers = answers;
+    return added.length;
   }
 
   function addBlank() {
@@ -368,7 +390,7 @@ export function createStore() {
 
   function addTemplate(t: Template) {
     const have = used.value;
-    const qs = applyTemplate(t, values.value).filter((q) => !have.has(q.variable));
+    const qs = applyTemplate(t, values.value, used.value).filter((q) => !have.has(q.variable));
     const ids = forSetup(withIds(qs));
     state.questions.push(...ids);
     if (ids[0]) state.selected = ids[0]._id;
@@ -380,7 +402,7 @@ export function createStore() {
   function pinCommon(qs: EditQuestion[], topName: string) {
     const all = qs.flatMap((q) => [q, ...(q.subquestions ?? [])]);
     const picks = [all.find((q) => /(^|\.)service\.type$/.test(q.variable)), all.find((q) => q.type === 'storageclass')];
-    for (const p of picks) if (p) pinToTop(qs, p._id, topName);
+    for (const p of picks) if (p) pinGroupToTop(qs, p._id, topName);
   }
 
   // Sections
@@ -403,21 +425,32 @@ export function createStore() {
 
   // Top page
   function pin(id: string) {
-    const copy = pinToTop(state.questions, id, top.value);
+    const copy = pinGroupToTop(state.questions, id, top.value);
     if (copy) resetAnswersKeep();
     return copy;
   }
   function unpin(id: string) {
     const loc = locate(state.questions, id);
     const wasSelected = loc && state.selected === id && sectionOf(loc.list[loc.index]) === top.value && !loc.parent;
-    unpinFromTop(state.questions, id, top.value);
+    unpinGroupFromTop(state.questions, id, top.value);
     if (wasSelected && !locate(state.questions, id)) state.selected = undefined;
   }
   function syncLinked(id: string) {
     syncLinkedIn(state.questions, id);
   }
 
+  /** Remove a question; a group's head takes its dependents with it. */
   function remove(id: string) {
+    const loc = locate(state.questions, id);
+    if (!loc) return;
+    const q = loc.list[loc.index];
+    if (!loc.parent) {
+      for (const d of dependentsOf(state.questions, q)) removeOne(d._id);
+    }
+    removeOne(id);
+  }
+
+  function removeOne(id: string) {
     const loc = locate(state.questions, id);
     if (!loc) return;
     const q = loc.list[loc.index];
@@ -435,6 +468,11 @@ export function createStore() {
   function moveWithin(id: string, delta: number) {
     const loc = locate(state.questions, id);
     if (!loc) return;
+    // Top-level questions move as groups (a Service type with its ports).
+    if (!loc.parent && !headOf(state.questions, loc.list[loc.index])) {
+      moveGroup(state.questions, id, delta);
+      return;
+    }
     const list = loc.list;
     const q = list[loc.index];
     let j = loc.index + delta;
@@ -512,7 +550,7 @@ export function createStore() {
     syncFolderNames();
     if (p.blueprint) {
       state.name = p.name;
-      state.bp = { ...p.blueprint, components: p.blueprint.components.map((c) => ({ ...c, status: c.chart ? 'ready' : 'loading' })) };
+      state.bp = withoutStrayFields({ ...p.blueprint, components: p.blueprint.components.map((c) => ({ ...c, status: c.chart ? 'ready' : 'loading' })) });
       histories.clear();
       show(Math.min(p.blueprint.active, p.blueprint.components.length - 1));
       void loadMissing();
@@ -934,7 +972,9 @@ export function createStore() {
     const b = bp.blueprint;
     const conventional = !b.metadata.name || b.metadata.name === blueprintResourceName(b.spec.displayName, b.spec.version);
     const spec = { ...b.spec };
-    for (const [k, v] of Object.entries(patch) as [keyof NewBlueprintOptions, string | undefined][]) {
+    // Only the blueprint's own details: the dialog also carries create-time options (chartRepo, values).
+    const DETAILS = ['displayName', 'version', 'description', 'source', 'icon'] as const;
+    for (const [k, v] of Object.entries(patch).filter(([k]) => (DETAILS as readonly string[]).includes(k)) as [keyof NewBlueprintOptions, string | undefined][]) {
       const t = v?.trim();
       if (k === 'displayName' || k === 'version') spec[k] = t ?? '';
       else if (t) spec[k] = t as BlueprintOrigin;
@@ -942,7 +982,9 @@ export function createStore() {
     }
     const next: Blueprint = { ...b, spec };
     const label = b.metadata.labels?.[BLUEPRINT_NAME_LABEL];
-    if (conventional) {
+    const renamed = patch.displayName !== undefined && patch.displayName.trim() !== b.spec.displayName;
+    if (conventional || renamed) {
+      // A new display name makes a new blueprint: name it (and its version family) after it.
       bp.blueprint = withConventionalNames(next);
     } else if (label && b.metadata.name === blueprintResourceName(label, b.spec.version)) {
       // Named after the blueprint-name label: keep that family, follow the new version.

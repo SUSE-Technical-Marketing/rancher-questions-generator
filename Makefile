@@ -1,5 +1,5 @@
 # Rancher Questions Generator. Tools are pinned in mise.toml (`mise install`).
-IMAGE ?= ghcr.io/wiredquill/rancher-questions-generator
+IMAGE ?= ghcr.io/suse-technical-marketing/rancher-questions-generator
 VERSION ?= dev
 PORT ?= 18080
 

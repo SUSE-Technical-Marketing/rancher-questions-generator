@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { parseValuesMap, valuesToYaml, type QuestionsMode, type RepositoryInfo } from '@rqg/core';
 import Modal from './Modal.vue';
 import SecretPicker from './SecretPicker.vue';
+import { usePlatform } from './platform';
 import { canWriteFolders, folderFromInput, pickFolder, type PickedFolder } from './localFolder';
 import type { ComponentSlot } from './store';
 
@@ -32,7 +33,8 @@ const emit = defineEmits<{
   repoChanged: [repo: RepositoryInfo];
 }>();
 /** The download failed for lack of credentials, or a Secret was picked for them. */
-const credsNeeded = computed(() => !!props.repo && !props.comp.repositoryUrl?.trim() && (props.repo.needsCredentials || (props.comp.status === 'error' && !!props.repo.secretRef)));
+const canPickSecrets = !!usePlatform().secrets;
+const credsNeeded = computed(() => canPickSecrets && !!props.repo && !props.comp.repositoryUrl?.trim() && (props.repo.needsCredentials || (props.comp.status === 'error' && !!props.repo.secretRef)));
 
 // A local folder with charts (often not the blueprint's own folder).
 const folderError = ref('');

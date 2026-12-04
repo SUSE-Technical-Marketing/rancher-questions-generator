@@ -7,7 +7,7 @@ global:
 
 image:
   registry: ghcr.io
-  repository: wiredquill/rancher-questions-generator
+  repository: suse-technical-marketing/rancher-questions-generator
   # Defaults to the chart's appVersion.
   tag: ""
   pullPolicy: IfNotPresent
@@ -82,6 +82,13 @@ secretPicker:
   # A list, or a comma-separated string.
   namespaces: []
   # - cert-manager
+
+# Install Blueprints into this cluster from the UI. Only useful when the
+# generator runs on the cluster where SUSE AI Factory runs (Rancher's local
+# cluster). Grants create/patch on blueprints.ai-factory.suse.com and read on
+# clusterrepos.catalog.cattle.io (cluster-wide).
+blueprintInstall:
+  enabled: false
 
 config:
   # Largest chart archive the server will download or accept.

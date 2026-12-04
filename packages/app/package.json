@@ -1,0 +1,16 @@
+{
+  "name": "@rqg/app",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@rqg/core": "workspace:*",
+    "@rqg/ui": "workspace:*",
+    "yaml": "^2.8.0"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  }
+}

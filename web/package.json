@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@fontsource/suse": "5.3.0",
+    "@rqg/app": "workspace:*",
     "@rqg/core": "workspace:*",
     "@rqg/ui": "workspace:*",
     "vue": "^3.5.0"

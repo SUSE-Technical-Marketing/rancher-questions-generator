@@ -44,7 +44,9 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	secrets := secretAccess(log)
+	kc, kerr := kube.New()
+	secrets := secretAccess(log, kc, kerr)
+	cluster := clusterAccess(kc, kerr)
 	if secrets.Client != nil {
 		store.SetSecretReader(secrets.Reader())
 	}
@@ -60,7 +62,7 @@ func run(log *slog.Logger) error {
 	fetcher := sources.New(sources.Config{MaxDownload: int64(maxMB) << 20, AllowedHosts: allowed}, store)
 	defer fetcher.Close()
 
-	srv := &api.Server{Fetcher: fetcher, Repos: store, Static: web.FS(), Version: version, Log: log, MaxUpload: int64(maxMB) << 20, Secrets: secrets}
+	srv := &api.Server{Fetcher: fetcher, Repos: store, Static: web.FS(), Version: version, Log: log, MaxUpload: int64(maxMB) << 20, Secrets: secrets, Cluster: cluster}
 	addr := env("RQG_ADDR", ":8080")
 	hs := &http.Server{
 		Addr:              addr,
@@ -94,11 +96,10 @@ func run(log *slog.Logger) error {
 // RQG_SECRET_NAMESPACES lists the namespaces to read ("*" = all). In a cluster
 // the pod's own namespace is always included; outside one (with a kubeconfig)
 // the default is every namespace the kubeconfig user can read.
-func secretAccess(log *slog.Logger) *api.SecretAccess {
+func secretAccess(log *slog.Logger, c *kube.Client, err error) *api.SecretAccess {
 	if os.Getenv("RQG_SECRETS") == "off" {
 		return &api.SecretAccess{Reason: "picking Kubernetes Secrets is turned off"}
 	}
-	c, err := kube.New()
 	if err != nil {
 		log.Info("Kubernetes Secrets not available", "reason", err.Error())
 		return &api.SecretAccess{Reason: err.Error()}
@@ -120,4 +121,17 @@ func secretAccess(log *slog.Logger) *api.SecretAccess {
 	}
 	log.Info("Kubernetes Secrets available", "inCluster", c.InCluster, "namespaces", namespaces)
 	return &api.SecretAccess{Client: c, Namespaces: namespaces}
+}
+
+// clusterAccess enables installing Blueprints. With a kubeconfig it is on;
+// in a cluster it needs RQG_BLUEPRINT_INSTALL=on (the chart's
+// blueprintInstall.enabled, which also grants the RBAC).
+func clusterAccess(c *kube.Client, err error) *api.ClusterAccess {
+	if err != nil {
+		return &api.ClusterAccess{Reason: err.Error()}
+	}
+	if c.InCluster && os.Getenv("RQG_BLUEPRINT_INSTALL") != "on" {
+		return &api.ClusterAccess{Reason: "installing Blueprints is turned off for this server (chart value blueprintInstall.enabled). AI Factory runs on Rancher's local cluster: install from the Rancher extension, or run this server with a kubeconfig for that cluster"}
+	}
+	return &api.ClusterAccess{Client: c}
 }

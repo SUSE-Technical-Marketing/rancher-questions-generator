@@ -4,9 +4,9 @@ description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Fac
 type: application
 version: 2.2.0
 appVersion: "2.2.0"
-home: https://github.com/wiredquill/rancher-questions-generator
+home: https://github.com/SUSE-Technical-Marketing/rancher-questions-generator
 sources:
-  - https://github.com/wiredquill/rancher-questions-generator
+  - https://github.com/SUSE-Technical-Marketing/rancher-questions-generator
 keywords:
   - rancher
   - helm

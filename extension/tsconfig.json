@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2018",
+    "module": "ESNext",
+    "moduleResolution": "Node",
+    "lib": ["ESNext", "ESNext.AsyncIterable", "DOM", "DOM.Iterable"],
+    "esModuleInterop": true,
+    "allowJs": true,
+    "sourceMap": false,
+    "strict": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "~/*": ["./*"],
+      "@/*": ["./*"],
+      "@shell/*": ["./node_modules/@rancher/shell/*"],
+      "@components/*": ["./node_modules/@rancher/shell/rancher-components/*"],
+      "@pkg/*": ["./pkg/*"],
+      "@rqg/core": ["../packages/core/src"],
+      "@rqg/ui": ["../packages/ui/src"],
+      "@rqg/app": ["../packages/app/src"]
+    },
+    "typeRoots": ["./node_modules", "./node_modules/@rancher/shell/types"],
+    "types": ["@types/node", "rancher", "shell"],
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "exclude": ["node_modules"]
+}

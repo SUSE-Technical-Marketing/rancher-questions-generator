@@ -7,6 +7,7 @@ WORKDIR /src
 COPY package.json bun.lock ./
 COPY packages/core/package.json packages/core/
 COPY packages/ui/package.json packages/ui/
+COPY packages/app/package.json packages/app/
 COPY web/package.json web/
 RUN bun install --frozen-lockfile
 COPY packages packages
@@ -28,7 +29,7 @@ FROM registry.suse.com/bci/bci-micro:16.0
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Rancher Questions Generator" \
       org.opencontainers.image.description="Author Rancher questions.yaml for Helm charts and SUSE AI Factory blueprints" \
-      org.opencontainers.image.source="https://github.com/wiredquill/rancher-questions-generator" \
+      org.opencontainers.image.source="https://github.com/SUSE-Technical-Marketing/rancher-questions-generator" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=api /out/rqg /usr/local/bin/rqg

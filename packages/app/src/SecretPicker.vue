@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import type { RepositoryInfo } from '@rqg/core';
-import { hostOf, listSecrets, useSecret, type SecretInfo, type SecretList } from './api';
+import { hostOf, usePlatform, type SecretInfo, type SecretList } from './platform';
+
+const secrets = usePlatform().secrets;
 
 /** Pick a Kubernetes Secret for a repository's credentials. Only names reach the browser. */
 const props = defineProps<{ repo: RepositoryInfo }>();
@@ -30,7 +32,8 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    list.value = await listSecrets();
+    if (!secrets) throw new Error('Picking a Secret is not available here.');
+    list.value = await secrets.list();
     const first = candidates.value[0];
     choice.value = props.repo.secretRef ? key(props.repo.secretRef) : first ? key(first) : '';
   } catch (e) {
@@ -46,7 +49,8 @@ async function apply(clear = false) {
   error.value = '';
   try {
     const [namespace, ...rest] = choice.value.split('/');
-    emit('changed', await useSecret(props.repo.name, clear ? null : { namespace, name: rest.join('/') }));
+    if (!secrets) return;
+    emit('changed', await secrets.use(props.repo.name, clear ? null : { namespace, name: rest.join('/') }));
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   } finally {

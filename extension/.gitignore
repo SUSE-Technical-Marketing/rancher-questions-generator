@@ -1,0 +1,8 @@
+node_modules/
+/dist
+/dist-pkg
+/tmp
+.shell
+pkg/*/.shell
+*.log
+.DS_Store

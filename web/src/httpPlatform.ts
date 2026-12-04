@@ -1,4 +1,5 @@
 import type { ChartRef, ChartSource, ChartSummary, ClusterRepoInfo, GitChart, LoadedChart, RepositoryInfo } from '@rqg/core';
+import type { BlueprintTarget, ClusterStatus, GitBlueprint, InstallCheck, Platform, SecretList, SecretRef } from '@rqg/app';
 
 /**
  * ChartSource backed by the Go server. Paths are relative ("api/…") so the app
@@ -26,7 +27,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body: unknown) =>
   call<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-export const httpSource: Required<ChartSource> = {
+const httpSource: Required<ChartSource> = {
   async listRepositories() {
     return restoreSecretPicks((await call<{ repositories: RepositoryInfo[] }>('repositories')).repositories);
   },
@@ -56,7 +57,7 @@ export const httpSource: Required<ChartSource> = {
   },
 };
 
-export async function serverVersion(): Promise<string | undefined> {
+async function serverVersion(): Promise<string | undefined> {
   try {
     return (await call<{ version: string }>('health')).version;
   } catch {
@@ -64,50 +65,18 @@ export async function serverVersion(): Promise<string | undefined> {
   }
 }
 
-/** A blueprint found in a Git repository. */
-export interface GitBlueprint {
-  path: string;
-  name?: string;
-  displayName: string;
-  version: string;
-  description?: string;
-  source?: string;
-  charts: string[];
-  /** How many components embed questions. */
-  questions: number;
-}
-
-export async function listGitBlueprints(url: string, ref?: string): Promise<{ blueprints: GitBlueprint[]; clusterRepos: ClusterRepoInfo[] }> {
+async function listGitBlueprints(url: string, ref?: string): Promise<{ blueprints: GitBlueprint[]; clusterRepos: ClusterRepoInfo[] }> {
   return post('git/blueprints', { url, ref: ref || undefined });
 }
 
 /** Raw blueprint YAML from a URL or a file in a Git repository. */
-export async function loadBlueprintText(src: { url: string } | { git: { url: string; ref?: string; path: string } }): Promise<string> {
+async function loadBlueprintText(src: { url: string } | { git: { url: string; ref?: string; path: string } }): Promise<string> {
   return (await post<{ yaml: string }>('blueprints/load', src)).yaml;
 }
 
 // Kubernetes Secrets for repository credentials --------------------------------
 
-/** A Secret that can hold registry credentials (the server never sends its contents). */
-export interface SecretInfo {
-  namespace: string;
-  name: string;
-  type: string;
-  /** Registries an image pull Secret has entries for. */
-  registries?: string[];
-}
-export interface SecretList {
-  available: boolean;
-  reason?: string;
-  /** Where the server looked: "every namespace" or a list. */
-  where?: string;
-  cluster?: string;
-  secrets?: SecretInfo[];
-  problems?: string[];
-}
-export type SecretRef = { namespace: string; name: string };
-
-export const listSecrets = () => call<SecretList>('secrets');
+const listSecrets = () => call<SecretList>('secrets');
 
 const PICKS_KEY = 'rqg.secret-picks.v1';
 function readPicks(): Record<string, SecretRef> {
@@ -126,7 +95,7 @@ function writePicks(p: Record<string, SecretRef>) {
 }
 
 /** Use a Secret's credentials for a repository (null: stop). Remembered in this browser. */
-export async function useSecret(repository: string, ref: SecretRef | null): Promise<RepositoryInfo> {
+async function useSecret(repository: string, ref: SecretRef | null): Promise<RepositoryInfo> {
   const res = await post<{ repository: RepositoryInfo }>('repositories/secret', { repository, ...(ref ?? {}) });
   const picks = readPicks();
   if (ref) picks[repository] = ref;
@@ -139,7 +108,7 @@ export async function useSecret(repository: string, ref: SecretRef | null): Prom
  * The server forgets picked Secrets when it restarts: pick them again for
  * repositories that need credentials. Returns the repositories, updated.
  */
-export async function restoreSecretPicks(repos: RepositoryInfo[]): Promise<RepositoryInfo[]> {
+async function restoreSecretPicks(repos: RepositoryInfo[]): Promise<RepositoryInfo[]> {
   const picks = readPicks();
   return Promise.all(
     repos.map(async (r) => {
@@ -154,5 +123,22 @@ export async function restoreSecretPicks(repos: RepositoryInfo[]): Promise<Repos
   );
 }
 
-/** Registry host of a repository URL. */
-export const hostOf = (url: string) => url.replace(/^(oci|https?):\/\//, '').split('/')[0].toLowerCase();
+
+/** Installing Blueprints into the cluster the server is connected to. */
+const cluster: BlueprintTarget = {
+  status: () => call<ClusterStatus>('cluster'),
+  check: (yaml) => post<InstallCheck>('cluster/blueprints', { yaml, dryRun: true }),
+  apply: (yaml) => post<{ name: string; created: boolean }>('cluster/blueprints', { yaml }),
+};
+
+/** The standalone app: everything goes through the Go server. */
+export const httpPlatform: Platform = {
+  kind: 'standalone',
+  charts: httpSource,
+  version: serverVersion,
+  chartSources: { url: true, repo: true, git: true, upload: true, folder: true },
+  gitBlueprints: { list: listGitBlueprints, load: loadBlueprintText },
+  secrets: { list: listSecrets, use: useSecret },
+  cluster,
+  header: true,
+};

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { listGitBlueprints, loadBlueprintText, type GitBlueprint } from './api';
+import { computed, ref, watch } from 'vue';
+import { usePlatform, type GitBlueprint } from './platform';
 import { listFolderBlueprints, listFolderCharts, type FolderBlueprint } from '@rqg/core';
 import { canOpenFiles, canWriteFolders, fileIn, folderFromInput, openYamlFile, pickFolder, type PickedFolder, type YamlFileHandle } from './localFolder';
 
@@ -10,8 +10,12 @@ export interface ImportOrigin {
 }
 const emit = defineEmits<{ imported: [text: string, origin: ImportOrigin, handle?: YamlFileHandle, folder?: PickedFolder] }>();
 
-type Tab = 'catalog' | 'git' | 'url' | 'folder' | 'local';
-const tab = ref<Tab>('catalog');
+const platform = usePlatform();
+const git = platform.gitBlueprints;
+const inCluster = platform.clusterBlueprints;
+
+type Tab = 'cluster' | 'catalog' | 'git' | 'url' | 'folder' | 'local';
+const tab = ref<Tab>(inCluster ? 'cluster' : git ? 'catalog' : 'folder');
 const busy = ref(false);
 const error = ref('');
 
@@ -44,7 +48,7 @@ const CATALOGS = [
 ];
 
 // Blueprints found in a Git repository or a local folder.
-const listed = ref<{ url: string; ref?: string; blueprints: (GitBlueprint | FolderBlueprint)[]; folder?: PickedFolder; charts?: number }>();
+const listed = ref<{ url: string; ref?: string; blueprints: (GitBlueprint | FolderBlueprint)[]; folder?: PickedFolder; charts?: number; cluster?: boolean }>();
 const catalogId = ref<string>();
 const filter = ref('');
 
@@ -53,7 +57,7 @@ async function browse(url: string, ref?: string, id?: string) {
   listed.value = undefined;
   filter.value = '';
   await run(async () => {
-    const res = await listGitBlueprints(url, ref);
+    const res = await git!.list(url, ref);
     listed.value = { url, ref, blueprints: res.blueprints };
   });
 }
@@ -93,12 +97,13 @@ const repoLabel = (url: string) =>
 async function importGit(b: GitBlueprint | FolderBlueprint) {
   const l = listed.value!;
   if (l.folder) return importFromFolder(l.folder, b);
+  if (l.cluster) return importFromCluster(b);
   await run(async () => {
     // The listing resolves tree links; load the file from the same repository.
     const m = l.url.match(/^(https?:\/\/(?:github|gitlab)\.com\/[^/]+\/[^/]+?)(?:\.git)?(?:\/(?:-\/)?tree\/([^/]+).*)?$/);
     const repo = m ? `${m[1]}.git` : l.url;
     const ref = l.ref || m?.[2] || undefined;
-    const text = await loadBlueprintText({ git: { url: repo, ref, path: b.path } });
+    const text = await git!.load({ git: { url: repo, ref, path: b.path } });
     emit('imported', text, { label: `${repoLabel(l.url).split('/').slice(0, 3).join('/')}/${b.path}`, fileName: b.path.split('/').pop() });
   });
 }
@@ -111,10 +116,33 @@ const gitRef = ref('');
 const url = ref('');
 async function importUrl() {
   await run(async () => {
-    const text = await loadBlueprintText({ url: url.value });
+    const text = await git!.load({ url: url.value });
     emit('imported', text, { label: url.value, fileName: url.value.split('/').pop()?.split('?')[0] });
   });
 }
+
+// Blueprints installed in the cluster (Rancher extension).
+async function browseCluster() {
+  listed.value = undefined;
+  filter.value = '';
+  await run(async () => {
+    const list = await inCluster!.list();
+    listed.value = { url: 'this cluster', cluster: true, blueprints: list.map((b) => ({ ...b, path: b.name })) };
+  });
+}
+async function importFromCluster(b: GitBlueprint | FolderBlueprint) {
+  await run(async () => {
+    const text = await inCluster!.load(b.path);
+    emit('imported', text, { label: `Cluster: ${b.path}`, fileName: `${b.path}.yaml` });
+  });
+}
+watch(
+  tab,
+  (t) => {
+    if (t === 'cluster' && !listed.value?.cluster) void browseCluster();
+  },
+  { immediate: true },
+);
 
 // A local folder: blueprints and, often, the charts they use.
 async function openFolder(folder: PickedFolder | undefined) {
@@ -161,13 +189,14 @@ function importPasted() {
   emit('imported', pasted.value, { label: 'Pasted YAML' });
 }
 
-const TABS: [Tab, string][] = [
-  ['catalog', 'Catalogs'],
-  ['git', 'Git'],
-  ['url', 'URL'],
-  ['folder', 'Folder'],
-  ['local', 'File'],
-];
+const TABS = ([
+  ['cluster', 'Cluster', !!inCluster],
+  ['catalog', 'Catalogs', !!git],
+  ['git', 'Git', !!git],
+  ['url', 'URL', !!git],
+  ['folder', 'Folder', true],
+  ['local', 'File', true],
+] as [Tab, string, boolean][]).filter(([, , on]) => on);
 defineExpose({ setError: (msg: string) => (error.value = msg) });
 </script>
 
@@ -179,7 +208,12 @@ defineExpose({ setError: (msg: string) => (error.value = msg) });
       </button>
     </div>
 
-    <div v-if="tab === 'catalog'" class="catalogs">
+    <div v-if="tab === 'cluster'" class="local">
+      <small class="muted">Blueprints installed in AI Factory. Import one to edit its questions, then install it back.</small>
+      <button class="btn small" :disabled="busy" @click="browseCluster">Refresh</button>
+    </div>
+
+    <div v-else-if="tab === 'catalog'" class="catalogs">
       <button
         v-for="c in CATALOGS"
         :key="c.id"
@@ -245,7 +279,7 @@ defineExpose({ setError: (msg: string) => (error.value = msg) });
       <button class="btn" :disabled="!pasted.trim()" @click="importPasted">Import pasted YAML</button>
     </div>
 
-    <template v-if="listed && (listed.folder ? tab === 'folder' : tab === 'catalog' || tab === 'git')">
+    <template v-if="listed && (listed.folder ? tab === 'folder' : listed.cluster ? tab === 'cluster' : tab === 'catalog' || tab === 'git')">
       <div class="list-head">
         <span class="muted">
           {{ listed.blueprints.length }} blueprint{{ listed.blueprints.length === 1 ? '' : 's' }} in {{ repoLabel(listed.url) }}<template v-if="listed.folder">,
@@ -266,7 +300,12 @@ defineExpose({ setError: (msg: string) => (error.value = msg) });
             <span v-for="c in pick(g).charts" :key="c" class="chip mono">{{ c }}</span>
           </div>
           <div class="bp-actions">
-            <select v-if="g.versions.length > 1" v-model="selectedVersion[g.name]" :aria-label="`${g.name} version`">
+            <select
+              v-if="g.versions.length > 1"
+              :value="pick(g).path"
+              :aria-label="`${g.name} version`"
+              @change="selectedVersion[g.name] = ($event.target as HTMLSelectElement).value"
+            >
               <option v-for="v in g.versions" :key="v.path" :value="v.path">{{ v.version }}</option>
             </select>
             <span v-else class="muted mono">{{ g.versions[0].version }}</span>
@@ -291,6 +330,7 @@ defineExpose({ setError: (msg: string) => (error.value = msg) });
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--rqg-border);
 }
 .tabs button {
