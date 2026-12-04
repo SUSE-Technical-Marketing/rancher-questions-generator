@@ -10,7 +10,6 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
   CHART_PATH: charts/rancher-questions-generator
 
 jobs:
@@ -26,7 +25,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: v
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          # Image names must be lowercase (the org is SUSE-Technical-Marketing).
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -35,8 +37,8 @@ jobs:
           push: true
           build-args: VERSION=${{ steps.v.outputs.version }}
           tags: |
-            ${{ env.IMAGE }}:${{ steps.v.outputs.version }}
-            ${{ env.IMAGE }}:latest
+            ${{ steps.v.outputs.image }}:${{ steps.v.outputs.version }}
+            ${{ steps.v.outputs.image }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -58,7 +60,11 @@ jobs:
       - name: Update repository index
         run: |
           cd gh-pages
-          url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+          url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          # Charts published before the repository moved: point them at this site, where the files are.
+          if [ -f index.yaml ]; then
+            URL="$url" yq -i '(.entries[][] | .urls) |= map(sub("^https://[^/]+\\.github\\.io/[^/]+/"; strenv(URL) + "/"))' index.yaml
+          fi
           # --merge keeps the URLs of earlier versions intact.
           helm repo index . --url "$url" --merge index.yaml
           git config user.name "github-actions[bot]"

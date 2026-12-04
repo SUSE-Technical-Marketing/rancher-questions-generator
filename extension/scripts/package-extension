@@ -19,7 +19,8 @@ BRANCH=${4:-gh-pages}
 PKG=questions-generator
 EXT=$(cd "$(dirname "$0")/.." && pwd)
 SHELL_EXT=$EXT/node_modules/@rancher/shell/scripts/extension
-URL="https://$(dirname "$SOURCE").github.io/$(basename "$SOURCE")"
+OWNER=$(dirname "$SOURCE" | tr "[:upper:]" "[:lower:]")
+URL="https://$OWNER.github.io/$(basename "$SOURCE")"
 
 cd "$EXT"
 TMP=$(mktemp -d)

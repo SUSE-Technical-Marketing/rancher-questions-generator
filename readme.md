@@ -18,7 +18,7 @@ Use it three ways, all from the same code:
 Needs Rancher 2.13 or later.
 
 1. **Extensions → ⋮ → Manage Repositories → Create**. Name it `questions-generator`, Target **HTTP(S) URL**, Index
-   URL `https://wiredquill.github.io/rancher-questions-generator`.
+   URL `https://suse-technical-marketing.github.io/rancher-questions-generator`.
 2. **Extensions → Available**, find **Questions Generator** and **Install**. Reload the page when Rancher asks.
 3. Open **Questions Generator** in the main menu.
 
@@ -31,7 +31,7 @@ kind: ClusterRepo
 metadata:
   name: questions-generator
 spec:
-  url: https://wiredquill.github.io/rancher-questions-generator
+  url: https://suse-technical-marketing.github.io/rancher-questions-generator
 EOF
 ```
 
@@ -44,7 +44,7 @@ upload sources need the server, so they are only in the app.
 ### Kubernetes (Helm chart)
 
 ```bash
-helm repo add questions https://wiredquill.github.io/rancher-questions-generator
+helm repo add questions https://suse-technical-marketing.github.io/rancher-questions-generator
 helm install qgen questions/rancher-questions-generator -n questions --create-namespace
 ```
 
@@ -59,7 +59,7 @@ blueprints from the app, run it on Rancher's `local` cluster with `blueprintInst
 ### Standalone (container)
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/wiredquill/rancher-questions-generator:latest
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/suse-technical-marketing/rancher-questions-generator:latest
 ```
 
 Open <http://127.0.0.1:8080>. Podman works the same way. Public charts, Git repositories, folders and files work
@@ -247,5 +247,5 @@ to load a new build without a cache.
 | `Containerfile` | SUSE BCI-based multi-stage build. |
 
 `make test` runs every test. Releases are tag-driven: pushing `vX.Y.Z` publishes the image to
-`ghcr.io/wiredquill/rancher-questions-generator`, and the app chart and the Rancher extension (same version) to the
+`ghcr.io/suse-technical-marketing/rancher-questions-generator`, and the app chart and the Rancher extension (same version) to the
 Helm repository on GitHub Pages.
