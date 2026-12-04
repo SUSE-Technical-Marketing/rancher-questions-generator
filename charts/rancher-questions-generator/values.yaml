@@ -83,6 +83,13 @@ secretPicker:
   namespaces: []
   # - cert-manager
 
+# Install Blueprints into this cluster from the UI. Only useful when the
+# generator runs on the cluster where SUSE AI Factory runs (Rancher's local
+# cluster). Grants create/patch on blueprints.ai-factory.suse.com and read on
+# clusterrepos.catalog.cattle.io (cluster-wide).
+blueprintInstall:
+  enabled: false
+
 config:
   # Largest chart archive the server will download or accept.
   maxDownloadMB: 50

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  questionsForPick,
   answersToValues,
   applyTemplate,
   evalShowIf,
@@ -180,5 +181,70 @@ describe('list index variables', () => {
   it('warns that Rancher forms treat [n] as a key name', () => {
     const issues = validateQuestions([{ variable: 'extraEnvVars[0].value', type: 'string', label: 'Model' }], { extraEnvVars: [{ value: 'a' }] });
     expect(issues.map((i) => i.message).join()).toContain('unused "extraEnvVars[0]" key');
+  });
+});
+
+describe('questions that come with a picked value', () => {
+  const values = parseValues(`
+service:
+  type: ClusterIP
+  port: 8080
+  nodePort: ""
+  loadBalancerIP: ""
+ingress:
+  enabled: false
+  className: ""
+  host: chat.local
+  hosts:
+    - host: other.local
+  tls: false
+`);
+
+  it('adds the port, node port and load balancer fields to a Service type, with show_if', () => {
+    const qs = questionsForPick(values, 'service.type', new Set());
+    expect(qs.map((q) => [q.variable, q.show_if ?? ''])).toEqual([
+      ['service.type', ''],
+      ['service.port', 'service.type=ClusterIP'],
+      ['service.nodePort', 'service.type=NodePort'],
+      ['service.loadBalancerIP', 'service.type=LoadBalancer'],
+    ]);
+    expect(qs[0].type).toBe('enum');
+  });
+
+  it('skips fields already asked', () => {
+    const qs = questionsForPick(values, 'service.type', new Set(['service.port']));
+    expect(qs.map((q) => q.variable)).not.toContain('service.port');
+  });
+
+  it('puts the ingress class, host and TLS under Enable Ingress', () => {
+    const [q, ...rest] = questionsForPick(values, 'ingress.enabled', new Set());
+    expect(rest).toEqual([]);
+    expect(q.label).toBe('Enable Ingress');
+    expect(q.show_subquestion_if).toBe(true);
+    expect(q.subquestions?.map((s) => s.variable)).toEqual(['ingress.className', 'ingress.host', 'ingress.tls']);
+  });
+
+  it('works inside umbrella charts', () => {
+    const umbrella = parseValues('webui:\n  service:\n    type: ClusterIP\n    nodePort: 30080\n');
+    const qs = questionsForPick(umbrella, 'webui.service.type', new Set());
+    expect(qs[1]).toMatchObject({ variable: 'webui.service.nodePort', show_if: 'webui.service.type=NodePort' });
+  });
+});
+
+describe('quick-add groups', () => {
+  const values = parseValues('service:\n  type: ClusterIP\n  port: 80\n  nodePort: ""\ningress:\n  enabled: false\n  host: chat.local\n  tls: false\n');
+  it('adds the Service group with its node port', () => {
+    const qs = applyTemplate(TEMPLATES.find((t) => t.id === 'service')!, values);
+    expect(qs.map((q) => [q.variable, q.group, q.show_if ?? ''])).toEqual([
+      ['service.type', 'Networking', ''],
+      ['service.port', 'Networking', 'service.type=ClusterIP'],
+      ['service.nodePort', 'Networking', 'service.type=NodePort'],
+    ]);
+  });
+  it('puts the Ingress group in its own section', () => {
+    const [q] = applyTemplate(TEMPLATES.find((t) => t.id === 'ingress')!, values);
+    expect(q).toMatchObject({ variable: 'ingress.enabled', group: 'Ingress', show_subquestion_if: true });
+    expect(q.subquestions?.map((s) => s.variable)).toEqual(['ingress.host', 'ingress.tls']);
+    expect(questionFor(values, 'ingress.host').group).toBe('Ingress');
   });
 });

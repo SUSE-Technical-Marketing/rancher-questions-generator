@@ -2,20 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateQuestions, type Question } from '@rqg/core';
 import { stripIds, withIds, type EditQuestion } from './model';
-import {
-  effectiveSections,
-  initialSections,
-  isTopPageCopy,
-  moveQuestion,
-  moveSection,
-  onTopPage,
-  orderBySections,
-  pinToTop,
-  relink,
-  renameSection,
-  syncLinked,
-  unpinFromTop,
-} from './sections';
+import { dependentsOf, effectiveSections, groupOrder, headOf, initialSections, isTopPageCopy, moveGroup, moveQuestion, moveSection, onTopPage, orderBySections, pinGroupToTop, pinToTop, relink, renameSection, syncLinked, unpinFromTop, unpinGroupFromTop } from './sections';
 
 const TOP = 'Quick Start';
 
@@ -167,5 +154,53 @@ describe('top page', () => {
     expect(qs[0]._link).toBeDefined();
     expect(qs[0]._link).toBe(qs[1]._link);
     expect(qs[2]._link).toBeUndefined();
+  });
+});
+
+describe('groups (a question with the questions shown through it)', () => {
+  const make = () =>
+    withIds([
+      { variable: 'replicaCount', type: 'int', group: 'General' },
+      { variable: 'service.type', type: 'enum', options: ['ClusterIP', 'NodePort', 'LoadBalancer'], group: 'Networking' },
+      { variable: 'other', type: 'string', group: 'Networking' },
+      { variable: 'service.nodePort', type: 'int', group: 'Networking', show_if: 'service.type=NodePort||service.type=LoadBalancer' },
+      { variable: 'service.loadBalancerIP', type: 'string', group: 'Networking', show_if: 'service.type=LoadBalancer' },
+    ]);
+
+  it('finds dependents and keeps them right after their question', () => {
+    const qs = make();
+    const type = qs[1];
+    expect(dependentsOf(qs, type).map((q) => q.variable)).toEqual(['service.nodePort', 'service.loadBalancerIP']);
+    expect(headOf(qs, qs[3])).toBe(type);
+    expect(groupOrder(qs).map((q) => q.variable)).toEqual(['replicaCount', 'service.type', 'service.nodePort', 'service.loadBalancerIP', 'other']);
+    expect(orderBySections(qs, ['Networking', 'General']).map((q) => q.variable)).toEqual([
+      'service.type',
+      'service.nodePort',
+      'service.loadBalancerIP',
+      'other',
+      'replicaCount',
+    ]);
+  });
+
+  it('moves a group past its neighbour', () => {
+    const qs = groupOrder(make());
+    moveGroup(qs, qs.find((q) => q.variable === 'other')!._id, -1);
+    expect(qs.filter((q) => q.group === 'Networking').map((q) => q.variable)).toEqual(['other', 'service.type', 'service.nodePort', 'service.loadBalancerIP']);
+  });
+
+  it('drags a group to another section together', () => {
+    const qs = make();
+    moveQuestion(qs, qs[1]._id, { section: 'General' });
+    expect(qs.filter((q) => q.group === 'General').map((q) => q.variable)).toEqual(['replicaCount', 'service.type', 'service.nodePort', 'service.loadBalancerIP']);
+  });
+
+  it('stars and unstars a whole group', () => {
+    const qs = make();
+    const type = qs[1];
+    pinGroupToTop(qs, type._id, 'Quick Start');
+    expect(qs.filter((q) => q.group === 'Quick Start').map((q) => q.variable)).toEqual(['service.type', 'service.nodePort', 'service.loadBalancerIP']);
+    unpinGroupFromTop(qs, type._id, 'Quick Start');
+    expect(qs.filter((q) => q.group === 'Quick Start')).toEqual([]);
+    expect(qs).toHaveLength(5);
   });
 });

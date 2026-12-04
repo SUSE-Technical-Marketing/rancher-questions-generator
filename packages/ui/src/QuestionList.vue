@@ -2,7 +2,7 @@
 import { nextTick, ref, watch } from 'vue';
 import type { Issue } from '@rqg/core';
 import type { EditQuestion } from './model';
-import { isTopPageCopy, moveQuestion, onTopPage, sectionOf, type DropTarget } from './sections';
+import { dependentsOf, headOf, isTopPageCopy, moveQuestion, onTopPage, sectionOf, showIfVariables, type DropTarget } from './sections';
 
 const props = defineProps<{
   issues: Issue[];
@@ -32,7 +32,16 @@ const selected = defineModel<string | undefined>('selected');
 
 const top = () => props.sections[0];
 const issuesFor = (v: string) => props.issues.filter((i) => i.variable === v);
-const inSection = (s: string) => questions.value.filter((q) => sectionOf(q) === s);
+/** The section's questions, without the ones listed under their group's question. */
+const inSection = (s: string) => questions.value.filter((q) => sectionOf(q) === s && !headOf(questions.value, q));
+const countIn = (s: string) => questions.value.filter((q) => sectionOf(q) === s).length;
+const deps = (q: EditQuestion) => dependentsOf(questions.value, q);
+/** "when type is NodePort or LoadBalancer" for show_if="service.type=NodePort||service.type=LoadBalancer". */
+function when(q: EditQuestion): string {
+  const parts = (q.show_if ?? '').split(/&&|\|\|/).map((t) => t.trim().replace(/^[^=!]+/, ''));
+  const values = parts.map((p) => (p.startsWith('!=') ? `not ${p.slice(2)}` : p.replace(/^=/, '')));
+  return `when ${showIfVariables(q.show_if)[0]?.split('.').pop()} is ${values.join(' or ')}`;
+}
 
 // Renaming: click a section name to edit it.
 const renaming = ref<string>();
@@ -95,7 +104,7 @@ function dragStart(e: DragEvent, id: string) {
         />
         <button v-else class="name" :title="'Rename section'" @click="startRename(s)">{{ s }}</button>
         <span v-if="si === 0" class="badge top-badge" title="The first page of the install form. Put the most-changed settings here.">Top page</span>
-        <span class="muted count">{{ inSection(s).length }}</span>
+        <span class="muted count">{{ countIn(s) }}</span>
         <span class="spacer" />
         <span class="section-actions">
           <button v-if="si > 1" class="btn icon" :aria-label="`Move section ${s} up`" @click="emit('moveSection', s, -1)">↑</button>
@@ -103,8 +112,8 @@ function dragStart(e: DragEvent, id: string) {
           <button
             v-if="si > 0"
             class="btn icon"
-            :disabled="inSection(s).length > 0"
-            :title="inSection(s).length ? 'Move or remove its questions first' : 'Remove section'"
+            :disabled="countIn(s) > 0"
+            :title="countIn(s) ? 'Move or remove its questions first' : 'Remove section'"
             :aria-label="`Remove section ${s}`"
             @click="emit('removeSection', s)"
           >
@@ -201,6 +210,30 @@ function dragStart(e: DragEvent, id: string) {
               <button class="btn icon" :aria-label="`Move ${sq.variable} up`" @click.stop="emit('move', sq._id, -1)">↑</button>
               <button class="btn icon" :aria-label="`Move ${sq.variable} down`" @click.stop="emit('move', sq._id, 1)">↓</button>
               <button class="btn icon" :aria-label="`Remove ${sq.variable}`" @click.stop="emit('remove', sq._id)">✕</button>
+            </span>
+          </li>
+          <li
+            v-for="d in deps(q)"
+            :key="d._id"
+            class="sub dep"
+            :class="{ selected: selected === d._id, over: over === d._id, dragging: dragId === d._id }"
+            draggable="true"
+            :title="`Part of the ${q.label || q.variable} group: shown ${when(d)}`"
+            @dragstart.stop="dragStart($event, d._id)"
+            @dragover.prevent.stop="over = d._id"
+            @drop.prevent.stop="drop({ beforeId: d._id })"
+            @click="selected = d._id"
+          >
+            <span class="grip" aria-hidden="true">⤷</span>
+            <span class="main">
+              <span class="label">{{ d.label || d.variable }}</span>
+              <span class="mono muted var">{{ d.variable }}</span>
+            </span>
+            <span class="badge when">{{ when(d) }}</span>
+            <span class="badge">{{ d.type }}</span>
+            <span v-for="i in issuesFor(d.variable).slice(0, 1)" :key="i.message" :class="['dot', i.level]" :title="i.message">!</span>
+            <span class="actions">
+              <button class="btn icon" :aria-label="`Remove ${d.variable}`" @click.stop="emit('remove', d._id)">✕</button>
             </span>
           </li>
         </template>
@@ -365,6 +398,16 @@ li:hover .actions,
 li.selected .actions,
 li:focus-within .actions {
   opacity: 1;
+}
+.dep .grip {
+  color: var(--rqg-accent);
+}
+.badge.when {
+  border-style: dashed;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .to-setup {
   flex: none;

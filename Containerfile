@@ -7,6 +7,7 @@ WORKDIR /src
 COPY package.json bun.lock ./
 COPY packages/core/package.json packages/core/
 COPY packages/ui/package.json packages/ui/
+COPY packages/app/package.json packages/app/
 COPY web/package.json web/
 RUN bun install --frozen-lockfile
 COPY packages packages

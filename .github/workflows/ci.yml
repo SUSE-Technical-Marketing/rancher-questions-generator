@@ -45,6 +45,26 @@ jobs:
           helm template q charts/rancher-questions-generator --set global.cattle.systemDefaultRegistry=registry.rancher.com \
             | grep -q 'image: "ghcr.io/'
 
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: extension/.nvmrc
+      - uses: azure/setup-helm@v4
+      - name: Build the Rancher extension and its chart
+        run: |
+          bun install --frozen-lockfile
+          corepack enable
+          cd extension && yarn install --frozen-lockfile
+          mkdir -p "$RUNNER_TEMP/pages"
+          ./scripts/package-extension 0.0.0-ci "$RUNNER_TEMP/pages" "$GITHUB_REPOSITORY"
+          helm template questions-generator "$RUNNER_TEMP"/pages/assets/questions-generator/*.tgz | grep -q 'kind: UIPlugin'
+
   image:
     runs-on: ubuntu-latest
     needs: test

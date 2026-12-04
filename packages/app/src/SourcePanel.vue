@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { chartFromFolder, listFolderCharts, type ChartRef, type ChartSummary, type GitChart, type LoadedChart, type RepositoryInfo } from '@rqg/core';
-import { httpSource as source } from './api';
+import { usePlatform } from './platform';
 import SecretPicker from './SecretPicker.vue';
+
+const platform = usePlatform();
+const source = platform.charts;
+const tab = ref<Tab>(platform.chartSources.url ? 'url' : 'repo');
 import { canWriteFolders, chartDir, folderFromInput, pickFolder, type ChartDirHandle, type PickedFolder } from './localFolder';
 
 const emit = defineEmits<{ loaded: [chart: LoadedChart, ref: ChartRef, dir?: ChartDirHandle] }>();
 
 type Tab = 'repo' | 'url' | 'git' | 'local';
-const tab = ref<Tab>('url');
 const busy = ref(false);
 const error = ref('');
 
@@ -123,16 +126,16 @@ async function loadFromFolder(path: string) {
 async function upload(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0];
   if (!file) return;
-  await run(async () => emit('loaded', await source.upload(file), { kind: 'upload', fileName: file.name }));
+  await run(async () => emit('loaded', await source.upload!(file), { kind: 'upload', fileName: file.name }));
   (e.target as HTMLInputElement).value = '';
 }
 
-const TABS: [Tab, string][] = [
-  ['url', 'URL'],
-  ['repo', 'Repository'],
-  ['git', 'Git'],
-  ['local', 'This computer'],
-];
+const TABS = ([
+  ['url', 'URL', platform.chartSources.url],
+  ['repo', 'Repository', platform.chartSources.repo],
+  ['git', 'Git', platform.chartSources.git],
+  ['local', 'This computer', platform.chartSources.folder || platform.chartSources.upload],
+] as [Tab, string, boolean][]).filter(([, , on]) => on);
 </script>
 
 <template>
@@ -163,7 +166,7 @@ const TABS: [Tab, string][] = [
           <option value="__url">Another Helm repository URL…</option>
         </select>
       </label>
-      <details v-if="needCreds.length" class="creds" open>
+      <details v-if="needCreds.length && platform.secrets" class="creds" open>
         <summary>{{ needCreds.map((r) => r.name).join(' and ') }} {{ needCreds.length === 1 ? 'needs' : 'need' }} credentials</summary>
         <p class="muted">The server keeps credentials to itself: pick a Kubernetes Secret that holds them, such as the image pull Secret your workloads use.</p>
         <div v-for="r in needCreds" :key="r.name" class="cred-repo">
@@ -230,7 +233,7 @@ const TABS: [Tab, string][] = [
           Open chart folder…
           <input type="file" webkitdirectory class="sr-only" @change="folderInput" />
         </label>
-        <label class="btn">
+        <label v-if="platform.chartSources.upload" class="btn">
           Upload .tgz…
           <input type="file" accept=".tgz,.tar.gz,application/gzip" class="sr-only" @change="upload" />
         </label>
