@@ -982,7 +982,9 @@ export function createStore(platform: Platform) {
     }
     const next: Blueprint = { ...b, spec };
     const label = b.metadata.labels?.[BLUEPRINT_NAME_LABEL];
-    if (conventional) {
+    const renamed = patch.displayName !== undefined && patch.displayName.trim() !== b.spec.displayName;
+    if (conventional || renamed) {
+      // A new display name makes a new blueprint: name it (and its version family) after it.
       bp.blueprint = withConventionalNames(next);
     } else if (label && b.metadata.name === blueprintResourceName(label, b.spec.version)) {
       // Named after the blueprint-name label: keep that family, follow the new version.

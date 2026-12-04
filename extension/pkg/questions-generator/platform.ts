@@ -216,8 +216,10 @@ const clusterBlueprints = {
 
 // Installing ---------------------------------------------------------------------------
 
+const FAMILY_LABEL = 'ai-factory.suse.com/blueprint-name';
+
 /** The Blueprint document in the YAML, ready for server-side apply. */
-function blueprintOf(yaml: string): { obj: Record<string, unknown>; name: string; repos: string[] } {
+function blueprintOf(yaml: string): { obj: Record<string, unknown>; name: string; family?: string; repos: string[] } {
   for (const doc of parseAllDocuments(yaml) as ReturnType<typeof parseAllDocuments> & unknown[]) {
     const obj = doc.toJS() as BlueprintObject | null;
 
@@ -232,7 +234,7 @@ function blueprintOf(yaml: string): { obj: Record<string, unknown>; name: string
 
       delete clean.status;
 
-      return { obj: clean, name, repos: [...new Set((obj.spec.components ?? []).map((c) => (c as { chartRepo?: string }).chartRepo).filter((r): r is string => !!r))] };
+      return { obj: clean, name, family: labels?.[FAMILY_LABEL], repos: [...new Set((obj.spec.components ?? []).map((c) => (c as { chartRepo?: string }).chartRepo).filter((r): r is string => !!r))] };
     }
   }
   throw new Error('No Blueprint (kind: Blueprint) in the YAML.');
@@ -270,8 +272,20 @@ const cluster: BlueprintTarget = {
   },
 
   async check(yaml: string): Promise<InstallCheck> {
-    const { obj, name, repos } = blueprintOf(yaml);
+    const { obj, name, family, repos } = blueprintOf(yaml);
     const out: InstallCheck = { exists: false, missingRepos: [], errors: [] };
+
+    if (family) {
+      try {
+        const all = await getJson<SteveList<BlueprintObject>>(BLUEPRINTS);
+
+        out.otherVersions = all.data
+          .filter((b) => b.metadata.name !== name && b.metadata.labels?.[FAMILY_LABEL] === family)
+          .map((b) => ({ name: b.metadata.name, version: b.spec.version ?? '' }));
+      } catch {
+        // Only a hint: installing works without it.
+      }
+    }
 
     try {
       const existing = await getJson<BlueprintObject>(`${ BLUEPRINTS }/${ encodeURIComponent(name) }`);

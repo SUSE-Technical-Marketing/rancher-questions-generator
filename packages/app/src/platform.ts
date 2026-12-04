@@ -57,6 +57,8 @@ export interface InstallCheck {
   /** A Blueprint with that name exists; installing updates it. */
   exists: boolean;
   existingVersion?: string;
+  /** Other versions of the same blueprint (same blueprint-name label) on the cluster. */
+  otherVersions?: { name: string; version: string }[];
   /** chartRepo names that are not ClusterRepos on the cluster. */
   missingRepos: string[];
   /** Problems the cluster reported (validation, permissions). */

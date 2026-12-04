@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Build the Rancher UI extension and add it to a Helm repository folder (the gh-pages checkout):
+#
+#   extension/scripts/package-extension <version> <repo-folder> <owner/repo> [branch]
+#
+# Writes, inside <repo-folder>:
+#   extensions/questions-generator/<version>/plugin/…   the extension files Rancher loads (UIPlugin endpoint)
+#   extensions/questions-generator/<version>.tgz        the same, compressed (UIPlugin compressedEndpoint)
+#   assets/questions-generator/questions-generator-<version>.tgz   the extension's Helm chart
+# and adds the chart to <repo-folder>/index.yaml, keeping the entries already there.
+# Rancher fetches the files from raw.githubusercontent.com/<owner/repo>/<branch>/extensions/…
+# Needs node, yarn (1.x), jq, yq (v4) and helm.
+set -euo pipefail
+
+VERSION=${1:?version}
+OUT=$(cd "${2:?repo folder}" && pwd)
+SOURCE=${3:?owner/repo}
+BRANCH=${4:-gh-pages}
+PKG=questions-generator
+EXT=$(cd "$(dirname "$0")/.." && pwd)
+SHELL_EXT=$EXT/node_modules/@rancher/shell/scripts/extension
+URL="https://$(dirname "$SOURCE").github.io/$(basename "$SOURCE")"
+
+cd "$EXT"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+# Build with the release version (package.json in the repo keeps its development version).
+PKG_JSON=pkg/$PKG/package.json
+cp "$PKG_JSON" "$TMP/package.json.orig"
+trap 'cp "$TMP/package.json.orig" "$EXT/$PKG_JSON"; rm -rf "$TMP"' EXIT
+jq --arg v "$VERSION" '.version = $v' "$TMP/package.json.orig" > "$PKG_JSON"
+yarn build-pkg "$PKG"
+
+# The extension files, as Rancher's publish script lays them out.
+DEST=$OUT/extensions/$PKG/$VERSION
+rm -rf "$DEST"
+mkdir -p "$DEST/plugin"
+cp -R "dist-pkg/$PKG-$VERSION/." "$DEST/plugin/"
+rm -f "$DEST/plugin/report.html"
+(cd "$DEST" && find plugin -type f | sort > files.txt)
+tar -czf "$OUT/extensions/$PKG/$VERSION.tgz" -C "$OUT/extensions/$PKG" "$VERSION"
+
+# The Helm chart: Rancher's UIPlugin chart template, filled from package.json.
+CHART=$TMP/chart/$PKG
+mkdir -p "$TMP/chart"
+cp -R "$SHELL_EXT/helm/charts/ui-plugin-server" "$CHART"
+CHART=$CHART PACKAGE_JSON=$EXT/$PKG_JSON "$SHELL_EXT/helm/scripts/patch"
+yq -i '.home = "https://github.com/'"$SOURCE"'"' "$CHART/Chart.yaml"
+[ -f "pkg/$PKG/README.md" ] && cp "pkg/$PKG/README.md" "$CHART/README.md"
+GITHUB_BUILD=true GITHUB_SOURCE=$SOURCE GITHUB_BRANCH=$BRANCH node "$SHELL_EXT/helmpatch" "$CHART" "$EXT/$PKG_JSON"
+mkdir -p "$OUT/assets/$PKG"
+helm lint "$CHART"
+helm package "$CHART" -d "$TMP/pkg"
+
+# Add it to the repository index, keeping every existing entry (the app chart included).
+cp "$TMP/pkg/$PKG-$VERSION.tgz" "$OUT/assets/$PKG/"
+mkdir -p "$TMP/index"
+cp "$TMP/pkg/$PKG-$VERSION.tgz" "$TMP/index/"
+MERGE=()
+[ -f "$OUT/index.yaml" ] && MERGE=(--merge "$OUT/index.yaml")
+helm repo index "$TMP/index" --url "$URL/assets/$PKG" "${MERGE[@]}"
+cp "$TMP/index/index.yaml" "$OUT/index.yaml"
+echo "Added $PKG $VERSION to $OUT"

@@ -79,11 +79,19 @@ type applyReq struct {
 	DryRun bool   `json:"dryRun,omitempty"`
 }
 
+type otherVersion struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+const familyLabel = "ai-factory.suse.com/blueprint-name"
+
 type installCheck struct {
-	Exists          bool     `json:"exists"`
-	ExistingVersion string   `json:"existingVersion,omitempty"`
-	MissingRepos    []string `json:"missingRepos"`
-	Errors          []string `json:"errors"`
+	Exists          bool           `json:"exists"`
+	ExistingVersion string         `json:"existingVersion,omitempty"`
+	OtherVersions   []otherVersion `json:"otherVersions,omitempty"`
+	MissingRepos    []string       `json:"missingRepos"`
+	Errors          []string       `json:"errors"`
 }
 
 // blueprintDoc finds the Blueprint in a (multi-document) YAML file and
@@ -130,6 +138,38 @@ func chartRepos(doc map[string]any) []string {
 		if r, _ := m["chartRepo"].(string); r != "" && !seen[r] {
 			seen[r] = true
 			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// otherVersions lists the other Blueprints with the same blueprint-name label.
+// It is a hint only, so errors are ignored.
+func (a *ClusterAccess) otherVersions(ctx context.Context, doc map[string]any, name string) []otherVersion {
+	meta, _ := doc["metadata"].(map[string]any)
+	labels, _ := meta["labels"].(map[string]any)
+	family, _ := labels[familyLabel].(string)
+	if family == "" {
+		return nil
+	}
+	var list struct {
+		Items []struct {
+			Metadata struct {
+				Name string `json:"name"`
+			} `json:"metadata"`
+			Spec struct {
+				Version string `json:"version"`
+			} `json:"spec"`
+		} `json:"items"`
+	}
+	q := url.Values{"labelSelector": {familyLabel + "=" + family}}
+	if err := a.Client.Do(ctx, http.MethodGet, blueprintAPI+"/blueprints?"+q.Encode(), "", nil, &list); err != nil {
+		return nil
+	}
+	var out []otherVersion
+	for _, it := range list.Items {
+		if it.Metadata.Name != name {
+			out = append(out, otherVersion{Name: it.Metadata.Name, Version: it.Spec.Version})
 		}
 	}
 	return out
@@ -215,6 +255,7 @@ func (s *Server) installBlueprint(w http.ResponseWriter, r *http.Request) {
 		}
 		sort.Strings(check.MissingRepos)
 	}
+	check.OtherVersions = a.otherVersions(ctx, doc, name)
 	if err := a.apply(ctx, doc, name, true); err != nil {
 		check.Errors = append(check.Errors, err.Error())
 	}

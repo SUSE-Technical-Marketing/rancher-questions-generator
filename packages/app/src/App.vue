@@ -321,9 +321,9 @@ const installInfo = computed(() => {
   try {
     const file = parseBlueprintFile(yaml);
     const b = file.blueprints[0].blueprint;
-    return { yaml, name: b.metadata.name ?? '', displayName: b.spec.displayName, version: b.spec.version, skippedRepos: file.clusterRepos.length };
+    return { yaml, name: b.metadata.name ?? '', displayName: b.spec.displayName, version: b.spec.version, source: b.spec.source as string | undefined, skippedRepos: file.clusterRepos.length };
   } catch {
-    return { yaml, name: '', displayName: '', version: '', skippedRepos: 0 };
+    return { yaml, name: '', displayName: '', version: '', source: undefined, skippedRepos: 0 };
   }
 });
 function onInstalled(name: string, created: boolean) {
@@ -947,6 +947,7 @@ const sourceLabel = computed(() => {
       :name="installInfo.name"
       :display-name="installInfo.displayName"
       :version="installInfo.version"
+      :source="installInfo.source"
       :skipped-repos="installInfo.skippedRepos"
       :issues="store.blueprintIssues.value"
       @installed="onInstalled"
