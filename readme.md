@@ -91,7 +91,7 @@ It then appears under **AI Factory → Blueprints** and installs through the wiz
 ## Install with Helm
 
 ```bash
-helm repo add questions https://wiredquill.github.io/rancher-questions-generator
+helm repo add questions https://suse-technical-marketing.github.io/rancher-questions-generator
 helm install qgen questions/rancher-questions-generator -n questions --create-namespace
 ```
 
