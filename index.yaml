@@ -52,8 +52,30 @@ entries:
       catalog.cattle.io/display-name: Questions Generator
       catalog.cattle.io/os: linux
     apiVersion: v2
+    appVersion: 2.3.2
+    created: "2026-12-05T00:02:24.98895091Z"
+    description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
+      blueprints
+    digest: a8166f6a1d1883e928e9092641ace9b2dea6c5cfd6b2982383963b8d8838a990
+    home: https://github.com/SUSE-Technical-Marketing/rancher-questions-generator
+    keywords:
+    - rancher
+    - helm
+    - questions
+    - ai-factory
+    name: rancher-questions-generator
+    sources:
+    - https://github.com/SUSE-Technical-Marketing/rancher-questions-generator
+    type: application
+    urls:
+    - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-2.3.2.tgz
+    version: 2.3.2
+  - annotations:
+      catalog.cattle.io/display-name: Questions Generator
+      catalog.cattle.io/os: linux
+    apiVersion: v2
     appVersion: 2.3.1
-    created: "2026-12-04T23:56:12.939451798Z"
+    created: "2026-12-05T00:02:24.988433159Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: 32eb2c5bd47776fe133c4b703df71680e472234892abf66fb846664918dd4f3a
@@ -75,7 +97,7 @@ entries:
       catalog.cattle.io/os: linux
     apiVersion: v2
     appVersion: 2.3.0
-    created: "2026-12-04T23:56:12.939058887Z"
+    created: "2026-12-05T00:02:24.987804562Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: 036ab4791c61ba93ddfae16383bea00f4d96de678986806b0c8e87121bd04710
@@ -97,7 +119,7 @@ entries:
       catalog.cattle.io/os: linux
     apiVersion: v2
     appVersion: 2.2.0
-    created: "2026-12-04T23:56:12.938611635Z"
+    created: "2026-12-05T00:02:24.986622854Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: ff23170335182d488e41f0b8d893e1699a740880ac5cf3ea178b90b206a99b3b
@@ -119,7 +141,7 @@ entries:
       catalog.cattle.io/os: linux
     apiVersion: v2
     appVersion: 2.1.0
-    created: "2026-12-04T23:56:12.938144854Z"
+    created: "2026-12-05T00:02:24.985528018Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: 232500e4d1d3156e033da24ed13a576ff406ae17377a6ff05d4c5395b0a15c7d
@@ -141,7 +163,7 @@ entries:
       catalog.cattle.io/os: linux
     apiVersion: v2
     appVersion: 2.0.1
-    created: "2026-12-04T23:56:12.936916048Z"
+    created: "2026-12-05T00:02:24.985102873Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: 7bff9c61f33a07672f6c60398e33c54d8fffe563155d28fd065c9c56f273379b
@@ -163,7 +185,7 @@ entries:
       catalog.cattle.io/os: linux
     apiVersion: v2
     appVersion: 2.0.0
-    created: "2026-12-04T23:56:12.936514625Z"
+    created: "2026-12-05T00:02:24.984655726Z"
     description: Author Rancher questions.yaml forms for Helm charts and SUSE AI Factory
       blueprints
     digest: be861a054fc651b2af62698d4b9218c9132f0441f2f0be29e524425032e4b485
@@ -182,7 +204,7 @@ entries:
     version: 2.0.0
   - apiVersion: v2
     appVersion: 1.9.1
-    created: "2026-12-04T23:56:12.936147633Z"
+    created: "2026-12-05T00:02:24.984246344Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -208,7 +230,7 @@ entries:
     version: 1.9.1
   - apiVersion: v2
     appVersion: 1.9.0
-    created: "2026-12-04T23:56:12.935675293Z"
+    created: "2026-12-05T00:02:24.983688516Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -234,7 +256,7 @@ entries:
     version: 1.9.0
   - apiVersion: v2
     appVersion: 1.8.4
-    created: "2026-12-04T23:56:12.935244867Z"
+    created: "2026-12-05T00:02:24.983162563Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -260,7 +282,7 @@ entries:
     version: 1.8.4
   - apiVersion: v2
     appVersion: 1.8.3
-    created: "2026-12-04T23:56:12.934796984Z"
+    created: "2026-12-05T00:02:24.9826831Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -286,7 +308,7 @@ entries:
     version: 1.8.3
   - apiVersion: v2
     appVersion: 1.8.2
-    created: "2026-12-04T23:56:12.9343086Z"
+    created: "2026-12-05T00:02:24.982183654Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -312,7 +334,7 @@ entries:
     version: 1.8.2
   - apiVersion: v2
     appVersion: 1.8.1
-    created: "2026-12-04T23:56:12.933826986Z"
+    created: "2026-12-05T00:02:24.981619383Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -338,7 +360,7 @@ entries:
     version: 1.8.1
   - apiVersion: v2
     appVersion: 1.8.0
-    created: "2026-12-04T23:56:12.933404331Z"
+    created: "2026-12-05T00:02:24.981057411Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -364,7 +386,7 @@ entries:
     version: 1.8.0
   - apiVersion: v2
     appVersion: 1.7.0
-    created: "2026-12-04T23:56:12.932932041Z"
+    created: "2026-12-05T00:02:24.980532761Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -390,7 +412,7 @@ entries:
     version: 1.7.0
   - apiVersion: v2
     appVersion: 1.6.0
-    created: "2026-12-04T23:56:12.932484249Z"
+    created: "2026-12-05T00:02:24.979976502Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -416,7 +438,7 @@ entries:
     version: 1.6.0
   - apiVersion: v2
     appVersion: 1.5.0
-    created: "2026-12-04T23:56:12.93203264Z"
+    created: "2026-12-05T00:02:24.979382457Z"
     description: A professional-grade web application for creating questions.yaml
       files for Helm charts with an intuitive drag-and-drop interface, comprehensive
       Kubernetes deployment patterns, and advanced template support
@@ -440,4 +462,4 @@ entries:
     urls:
     - https://suse-technical-marketing.github.io/rancher-questions-generator/rancher-questions-generator-1.5.0.tgz
     version: 1.5.0
-generated: "2026-12-04T23:57:18.627758805Z"
+generated: "2026-12-05T00:02:24.978483283Z"
